@@ -170,7 +170,7 @@ async function refreshReminders() {
 function overdueNow() {
   const now = Date.now();
   return records.filter(r => !r.manualStatus && dueDate(r) && +dueDate(r) <= now && now - +dueDate(r) < 2 * 86400000)
-    .map(r => ({ id: hashKey(r.id), title: `موعد ${r.kind === "discount" ? "الخصم" : "الميني باك"}`, body: `${r.name ? r.name + " - " : ""}${r.phone}`, at: new Date(+dueDate(r)) }));
+    .map(r => ({ id: hashKey(r.id), title: `${r.phone} - موعد ${r.kind === "discount" ? "الخصم" : "الميني باك"}`, body: `${r.name ? r.name + " - " : ""}${r.phone} - الموعد دلوقتي`, at: new Date(+dueDate(r)) }));
 }
 function hashKey(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 1000000000 + 1; }
 
