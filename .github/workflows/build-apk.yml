@@ -18,7 +18,7 @@ on:
       - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -67,3 +67,14 @@ jobs:
           name: shokr-tracker-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish debug APK as pre-release (redesign branch only)
+        if: github.ref == 'refs/heads/redesign'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk shokr-tracker-debug.apk
+          gh release create "redesign-apk-${{ github.run_number }}" shokr-tracker-debug.apk \
+            --prerelease --target "${{ github.sha }}" \
+            --title "Shokr Tracker debug APK (redesign) #${{ github.run_number }}" \
+            --notes "Debug build from the redesign branch. Not for production."
