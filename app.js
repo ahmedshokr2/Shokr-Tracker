@@ -21,6 +21,9 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
+import { localInputValue, parseDate, dueDate, doneUpdate } from "./dates.js";
+import { buildReminders, enableNotifications, permissionState, scheduleNative, webCheck, isNative } from "./reminders.js";
+
 const $ = id => document.getElementById(id);
 
 let currentUser = null;
@@ -33,83 +36,11 @@ let authLoading = false;
 const pad = n => String(n).padStart(2, "0");
 const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
 
-function localInputValue(d = new Date()) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
-function parseDate(s) {
-  if (!s) return null;
-
-  const value = String(s).trim();
-  const match = value.match(
-    /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/
-  );
-
-  if (!match) {
-    const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const hour = Number(match[4] || 12);
-  const minute = Number(match[5] || 0);
-  const second = Number(match[6] || 0);
-  const ms = Number((match[7] || "0").padEnd(3, "0"));
-
-  const d = new Date(year, month, day, hour, minute, second, ms);
-
-  if (
-    d.getFullYear() !== year ||
-    d.getMonth() !== month ||
-    d.getDate() !== day ||
-    d.getHours() !== hour ||
-    d.getMinutes() !== minute
-  ) {
-    return null;
-  }
-
-  return d;
-}
 
 // يحافظ على يوم الشهر الأصلي قدر الإمكان.
-function addMonths(d, n, anchor) {
-  const idx = d.getMonth() + n;
-  const year = d.getFullYear() + Math.floor(idx / 12);
-  const month = ((idx % 12) + 12) % 12;
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  const day = Math.min(Number(anchor) || d.getDate(), lastDay);
 
-  return new Date(
-    year,
-    month,
-    day,
-    d.getHours(),
-    d.getMinutes(),
-    d.getSeconds(),
-    d.getMilliseconds()
-  );
-}
 
-function getAnchorDay(r, d) {
-  const saved = Number(r.anchorDay);
-  return saved >= 1 && saved <= 31 ? saved : d.getDate();
-}
-
-function dueDate(r) {
-  if (r.manualStatus) return null;
-
-  const d = parseDate(r.lastDate || r.cycleStart);
-  if (!d) return null;
-
-  if (r.kind === "discount") {
-    d.setDate(d.getDate() + 34);
-    return d;
-  }
-
-  return addMonths(d, 1, getAnchorDay(r, d));
-}
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -210,7 +141,56 @@ async function load() {
 
   records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
   render();
+  refreshReminders();
 }
+
+// تجهيز التنبيهات من نفس حساب المواعيد (من غير ما نغيّر أي بيانات).
+function reminderList() {
+  return buildReminders(records.filter(r => !r.manualStatus && dueDate(r)).map(r => ({
+    id: r.id,
+    label: r.kind === "discount" ? "الخصم" : "الميني باك",
+    name: r.name,
+    phone: r.phone,
+    due: dueDate(r)
+  })));
+}
+
+async function refreshReminders() {
+  try {
+    const list = reminderList();
+    if (isNative()) await scheduleNative(list);
+    else await webCheck(buildReminders(records.filter(r => !r.manualStatus && dueDate(r)).map(r => ({
+      id: r.id, label: r.kind === "discount" ? "الخصم" : "الميني باك", name: r.name, phone: r.phone, due: new Date(+dueDate(r))
+    }))).concat(overdueNow()));
+  } catch (e) { console.warn("reminders", e); }
+  updateNotifyUi();
+}
+
+// مواعيد حلّت بالفعل: تتحول لتنبيه واحد عند الفتح على الويب.
+function overdueNow() {
+  const now = Date.now();
+  return records.filter(r => !r.manualStatus && dueDate(r) && +dueDate(r) <= now && now - +dueDate(r) < 2 * 86400000)
+    .map(r => ({ id: hashKey(r.id), title: `موعد ${r.kind === "discount" ? "الخصم" : "الميني باك"}`, body: `${r.name ? r.name + " - " : ""}${r.phone}`, at: new Date(+dueDate(r)) }));
+}
+function hashKey(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 1000000000 + 1; }
+
+async function updateNotifyUi() {
+  const st = await permissionState();
+  const btn = $("notifyBtn"), note = $("notifyNote");
+  if (!btn) return;
+  btn.classList.toggle("hidden", st === "granted" || st === "unsupported");
+  const native = isNative();
+  note.classList.toggle("hidden", st !== "granted");
+  note.textContent = native
+    ? "التنبيهات شغالة: هتوصلك على الموبايل قبل كل موعد بيوم الساعة 9 صباحًا وفي وقت الموعد، حتى لو التطبيق مقفول."
+    : "التنبيهات شغالة أثناء فتح الموقع بس. لتنبيهات والتطبيق مقفول استخدم تطبيق الأندرويد.";
+}
+
+$("notifyBtn")?.addEventListener("click", async () => {
+  const ok = await enableNotifications();
+  if (!ok) alert("التنبيهات متقفلة. فعّلها من إعدادات المتصفح أو التطبيق.");
+  refreshReminders();
+});
 
 function render() {
   const now = Date.now();
@@ -241,6 +221,17 @@ function render() {
   );
 
   $("soonCount").textContent = soonPhones.size;
+
+  const bar = $("alertBar");
+  if (bar) {
+    const late = $("lateCount").textContent, today = $("todayCount").textContent;
+    const parts = [];
+    if (+late) parts.push(`<b>${late}</b> متأخرة`);
+    if (+today) parts.push(`<b>${today}</b> مستحقة اليوم`);
+    if (soonPhones.size) parts.push(`<b>${soonPhones.size}</b> خلال 3 أيام`);
+    bar.innerHTML = parts.length ? "تنبيه: " + parts.join(" · ") : "";
+    bar.classList.toggle("hidden", !parts.length);
+  }
 
   const searchText = $("search").value.trim().toLowerCase();
 
@@ -433,27 +424,21 @@ $("records").addEventListener("click", async e => {
   if (b.dataset.action === "done") {
     if (!confirm("تأكيد تسجيل العملية الآن؟")) return;
 
-    // تسجيل تاريخ ووقت التنفيذ الفعلي.
-    const nowDate = new Date();
-    const now = localInputValue(nowDate);
-
-    // بدء دورة الميني الجديدة من يوم التنفيذ الفعلي.
-    const anchorDay = nowDate.getDate();
-
     b.disabled = true;
 
     try {
+      // القاعدة الجديدة: وقت الضغط على "تمت العملية" هو أساس الموعد القادم.
+      const patch = doneUpdate(new Date());
+
       await updateDoc(
         doc(db, "users", currentUser.uid, "numbers", r.id),
-        {
-          lastDate: now,
-          cycleStart: now,
-          anchorDay,
-          manualStatus: "",
-          updatedAt: serverTimestamp()
-        }
+        { ...patch, updatedAt: serverTimestamp() }
       );
 
+      // تحديث الشاشة فورًا من نفس القيم، ثم إعادة تحميل من قاعدة البيانات.
+      Object.assign(r, patch);
+      render();
+      refreshReminders();
       await load();
     } catch (e) {
       alert(friendly(e));
@@ -734,3 +719,9 @@ onAuthStateChanged(auth, async user => {
     $("records").innerHTML = "";
   }
 });
+
+
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor?.isNativePlatform?.()) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+setInterval(() => { if (!isNative() && currentUser && records.length) refreshReminders(); }, 60000);
