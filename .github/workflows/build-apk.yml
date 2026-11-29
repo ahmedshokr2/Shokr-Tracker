@@ -9,6 +9,7 @@ on:
       - 'app.js'
       - 'reminders.js'
       - 'dates.js'
+      - 'theme.js'
       - 'manifest.webmanifest'
       - 'icon.svg'
       - 'firebase.js'
@@ -44,7 +45,7 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          cp index.html app.js dates.js reminders.js firebase.js styles.css icon.svg manifest.webmanifest www/
+          cp index.html app.js dates.js reminders.js theme.js firebase.js styles.css icon.svg manifest.webmanifest www/
 
       - name: Add Android platform
         run: npx cap add android
