@@ -19,11 +19,11 @@ export function buildReminders(items) {
   const out = [];
   for (const it of items) {
     const t = +it.due;
-    const title = `موعد ${it.label}`;
+    const title = `${it.phone} - موعد ${it.label}`;
     const who = it.name ? `${it.name} - ${it.phone}` : it.phone;
     // قبل الموعد بيوم، الساعة 9 صباحًا بتوقيت الجهاز.
     const pre = new Date(t - DAY); pre.setHours(9, 0, 0, 0);
-    if (+pre > now && +pre < t) out.push({ id: hashId(it.id + "p"), title: "بكرة: " + title, body: who, at: pre });
+    if (+pre > now && +pre < t) out.push({ id: hashId(it.id + "p"), title: "بكرة: " + title, body: `${who} - الموعد بكرة`, at: pre });
     if (t > now) out.push({ id: hashId(it.id + "d"), title, body: `${who} - الموعد دلوقتي`, at: new Date(t) });
   }
   return out.sort((a, b) => a.at - b.at).slice(0, 200);
