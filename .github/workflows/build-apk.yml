@@ -3,10 +3,14 @@ name: Build Shokr Tracker APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, redesign]
     paths:
       - 'index.html'
       - 'app.js'
+      - 'reminders.js'
+      - 'dates.js'
+      - 'manifest.webmanifest'
+      - 'icon.svg'
       - 'firebase.js'
       - 'styles.css'
       - 'package.json'
@@ -43,10 +47,15 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          cp index.html app.js firebase.js styles.css www/
+          cp index.html app.js dates.js reminders.js firebase.js styles.css icon.svg manifest.webmanifest www/
 
       - name: Add Android platform
         run: npx cap add android
+
+      - name: Allow notifications permission on Android 13+
+        run: |
+          f=android/app/src/main/AndroidManifest.xml
+          grep -q POST_NOTIFICATIONS $f || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n</manifest>#' $f
 
       - name: Sync Android project
         run: npx cap sync android
