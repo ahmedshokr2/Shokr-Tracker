@@ -125,3 +125,12 @@ footer span{color:var(--brand)}
 .followup-actions .btn{font-size:12px}
 
 .theme-btn{min-width:44px;padding:10px 12px}
+
+.stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.profit-stat{cursor:pointer}
+.phone-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+button.copy-phone{background:none;border:0;padding:0;font-family:inherit;cursor:pointer;user-select:all;-webkit-user-select:all}
+.copy-btn{padding:6px 12px;font-size:13px}
+.ops-progress{display:block;font-weight:800}
+.ops-progress small{display:block;font-weight:500;color:var(--muted)}
