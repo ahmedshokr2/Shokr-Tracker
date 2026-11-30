@@ -18,10 +18,11 @@ import {
   deleteDoc,
   query,
   orderBy,
-  serverTimestamp
+  serverTimestamp,
+  arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-import { localInputValue, parseDate, dueDate, doneUpdate } from "./dates.js";
+import { localInputValue, parseDate, dueDate, doneUpdate, opsInProgress, opsToday, OPS_PER_CYCLE, OPS_PER_DAY } from "./dates.js";
 import { buildReminders, enableNotifications, permissionState, scheduleNative, webCheck, isNative } from "./reminders.js";
 
 const $ = id => document.getElementById(id);
@@ -91,6 +92,14 @@ function countdown(r) {
 
   const d = dueDate(r);
   if (!d) return { text: "موعد غير محدد", cls: "manual" };
+
+  if (opsInProgress(r)) {
+    const t = opsToday(r), left = OPS_PER_DAY - t;
+    return {
+      text: `<span class="ops-progress">العمليات ${Number(r.opsDone)}/${OPS_PER_CYCLE}<small>${left > 0 ? `كمّل النهاردة: متبقي ${left}` : "خلصت حصة النهاردة، كمّل بكرة"}</small></span>`,
+      cls: left > 0 ? "due" : ""
+    };
+  }
 
   let delta = +d - Date.now();
   const overdue = isOverdue(d);
@@ -209,6 +218,58 @@ $("notifyBtn")?.addEventListener("click", async () => {
   refreshReminders();
 });
 
+// أرباح الشهر: كل "تمت العملية" بتتسجل في doneLog. الربح = عدد العمليات × ربح العملية (بتحدده انت).
+const RATE_KEY = "profitPerOp";
+function monthStats() {
+  const mk = localInputValue(new Date()).slice(0, 7);
+  let ops = 0;
+  const phones = new Set();
+  for (const r of records) {
+    const n = (r.doneLog || []).filter(x => String(x).slice(0, 7) === mk).length;
+    if (n) { ops += n; phones.add(phoneKey(r)); }
+  }
+  return { ops, numbers: phones.size };
+}
+function renderMonthStats() {
+  const el = $("profitCount");
+  if (!el) return;
+  const { ops, numbers } = monthStats();
+  const rate = Number(localStorage.getItem(RATE_KEY)) || 0;
+  el.textContent = rate ? (ops * rate).toLocaleString("en-US") : "—";
+  $("profitSub").textContent = `${numbers} رقم · ${ops} عملية${rate ? "" : " · اضغط وحدد ربح العملية"}`;
+}
+$("profitStat")?.addEventListener("click", () => {
+  const cur = localStorage.getItem(RATE_KEY) || "";
+  const v = prompt("ربح العملية الواحدة كام؟", cur);
+  if (v === null) return;
+  const n = Number(String(v).replace(/[^\d.]/g, ""));
+  if (n > 0) localStorage.setItem(RATE_KEY, String(n)); else localStorage.removeItem(RATE_KEY);
+  renderMonthStats();
+});
+
+// نسخ الرقم بضغطة.
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = text; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;opacity:0";
+    document.body.appendChild(t); t.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    t.remove();
+    return ok;
+  }
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  const ok = await copyText(b.dataset.copy);
+  const btn = b.classList.contains("copy-btn") ? b : b.parentElement.querySelector(".copy-btn");
+  if (btn) { const old = btn.dataset.l || btn.textContent; btn.dataset.l = old; btn.textContent = ok ? "اتنسخ ✓" : "مش اتنسخ"; setTimeout(() => { btn.textContent = old; }, 1500); }
+});
+
 function render() {
   const now = Date.now();
   const eligible = records.filter(r => !r.manualStatus && dueDate(r));
@@ -221,6 +282,7 @@ function render() {
   }
 
   $("totalCount").textContent = groups.size;
+  renderMonthStats();
 
   $("todayCount").textContent = eligible.filter(r =>
     dueDate(r)?.toDateString() === new Date().toDateString()
@@ -306,7 +368,7 @@ function render() {
           ${c.text}
         </div>
         <div class="followup-actions">
-          <button class="btn secondary" data-action="done" data-id="${esc(r.id)}" type="button">تمت العملية</button>
+          <button class="btn secondary" data-action="done" data-id="${esc(r.id)}" type="button">${r.kind === "discount" ? (opsInProgress(r) ? `تمت عملية ${Number(r.opsDone) + 1} من ${OPS_PER_CYCLE}` : "تمت عملية 1 من " + OPS_PER_CYCLE) : "تمت العملية"}</button>
           <button class="btn secondary" data-action="edit" data-id="${esc(r.id)}" type="button">تعديل</button>
           <button class="btn danger" data-action="delete" data-id="${esc(r.id)}" type="button">حذف</button>
         </div>
@@ -323,7 +385,10 @@ function render() {
         <div class="record-head">
           <div class="record-identity">
             <div class="record-name">${esc(first.name || "بدون اسم")}</div>
-            <div class="phone" dir="ltr">${esc(phone)}</div>
+            <div class="phone-row">
+              <button class="phone copy-phone" type="button" dir="ltr" data-copy="${esc(phone)}" aria-label="انسخ الرقم">${esc(phone)}</button>
+              <button class="btn secondary copy-btn" type="button" data-copy="${esc(phone)}">نسخ</button>
+            </div>
           </div>
         </div>
         <div class="followups">
@@ -450,15 +515,17 @@ $("records").addEventListener("click", async e => {
 
     try {
       // القاعدة الجديدة: وقت الضغط على "تمت العملية" هو أساس الموعد القادم.
-      const patch = doneUpdate(new Date());
+      const now = new Date();
+      const patch = doneUpdate(now, r);
+      const stamp = localInputValue(now);
 
       await updateDoc(
         doc(db, "users", currentUser.uid, "numbers", r.id),
-        { ...patch, updatedAt: serverTimestamp() }
+        { ...patch, doneLog: arrayUnion(stamp), updatedAt: serverTimestamp() }
       );
 
       // تحديث الشاشة فورًا من نفس القيم، ثم إعادة تحميل من قاعدة البيانات.
-      Object.assign(r, patch);
+      Object.assign(r, patch, { doneLog: [...(r.doneLog || []), stamp] });
       render();
       refreshReminders();
       await load();
