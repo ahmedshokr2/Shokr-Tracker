@@ -77,6 +77,13 @@ function isOverdue(d) {
   return !!d && +d < +startOfToday();
 }
 
+// سجل متأخر أكتر من 60 يوم ومتعلّمش "تمت" = قديم، بيتعد لوحده ومش داخل في المتأخر.
+const STALE_MS = 60 * 86400000;
+function isStale(d) {
+  return isOverdue(d) && +startOfToday() - +d > STALE_MS;
+}
+function phoneKey(r) { return String(r.phone || "").replace(/\s/g, ""); }
+
 function countdown(r) {
   if (r.manualStatus) {
     return { text: esc(r.manualStatus), cls: "manual" };
@@ -103,7 +110,7 @@ function countdown(r) {
 
   return {
     text: `
-      ${overdue ? '<span class="overdue-label">متأخر</span>' : ""}
+      ${overdue ? `<span class="overdue-label">${isStale(d) ? "قديم" : "متأخر"}</span>` : ""}
       <span class="countdown-parts">
         ${part(days, "يوم")}
         ${part(pad(hours), "ساعة")}
@@ -219,9 +226,13 @@ function render() {
     dueDate(r)?.toDateString() === new Date().toDateString()
   ).length;
 
-  $("lateCount").textContent = eligible.filter(r =>
-    isOverdue(dueDate(r))
-  ).length;
+  // بنعد الأرقام (مش العمليات)، والسجلات القديمة لوحدها.
+  $("lateCount").textContent = new Set(
+    eligible.filter(r => isOverdue(dueDate(r)) && !isStale(dueDate(r))).map(phoneKey)
+  ).size;
+  const stalePhones = new Set(
+    eligible.filter(r => isStale(dueDate(r))).map(phoneKey)
+  );
 
   const soonPhones = new Set(
     eligible.filter(r => {
@@ -237,6 +248,7 @@ function render() {
     const late = $("lateCount").textContent, today = $("todayCount").textContent;
     const parts = [];
     if (+late) parts.push(`<b>${late}</b> متأخرة`);
+    if (stalePhones.size) parts.push(`<b>${stalePhones.size}</b> قديمة`);
     if (+today) parts.push(`<b>${today}</b> مستحقة اليوم`);
     if (soonPhones.size) parts.push(`<b>${soonPhones.size}</b> خلال 3 أيام`);
     bar.innerHTML = parts.length ? "تنبيه: " + parts.join(" · ") : "";
@@ -254,7 +266,7 @@ function render() {
     const matchesFilter = filter === "all" || items.some(r => {
       const d = dueDate(r);
 
-      if (filter === "due") return d && (isOverdue(d) || d.toDateString() === new Date().toDateString());
+      if (filter === "due") return d && ((isOverdue(d) && !isStale(d)) || d.toDateString() === new Date().toDateString());
 
       if (filter === "soon") {
         if (!d) return false;
