@@ -36,10 +36,32 @@ export function getAnchorDay(r, d) {
   return saved >= 1 && saved <= 31 ? saved : d.getDate();
 }
 
-export function dueDate(r) {
+// الخصم: 6 عمليات في كل دورة، عمليتين في اليوم ورا بعض، والدورة 34 يوم من أول عملية.
+export const OPS_PER_CYCLE = 6;
+export const OPS_PER_DAY = 2;
+export const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// سجل الخصم فيه دورة شغالة (1 إلى 5 عمليات اتعملت). السجلات القديمة من غير opsDone تعتبر مكتملة.
+export function opsInProgress(r) {
+  const n = Number(r.opsDone);
+  return r.kind === "discount" && !r.manualStatus && n >= 1 && n < OPS_PER_CYCLE;
+}
+
+// عمليات النهاردة في الدورة الشغالة.
+export function opsToday(r, now = new Date()) {
+  return r.opsDay === dayKey(now) ? Number(r.opsToday) || 0 : 0;
+}
+
+export function dueDate(r, now = new Date()) {
   if (r.manualStatus) return null;
   const d = parseDate(r.lastDate || r.cycleStart);
   if (!d) return null;
+  if (opsInProgress(r)) {
+    // لسه في عمليات في الدورة: النهاردة لو الحصة ما خلصتش، وإلا اليوم اللي بعده.
+    const day = parseDate(`${r.opsDay || dayKey(d)}T00:00`) || d;
+    if (opsToday(r, now) >= OPS_PER_DAY) day.setDate(day.getDate() + 1);
+    return day;
+  }
   if (r.kind === "discount") {
     d.setDate(d.getDate() + 34);
     return d;
@@ -47,8 +69,13 @@ export function dueDate(r) {
   return addMonths(d, 1, getAnchorDay(r, d));
 }
 
-// الحقول اللي بتتكتب لما المستخدم يضغط "تمت العملية": الأساس = لحظة الضغط.
-export function doneUpdate(now = new Date()) {
+// الحقول اللي بتتكتب لما المستخدم يضغط "تمت العملية".
+// الخصم: عملية جوه الدورة الشغالة بتزود العداد وما بتغيرش بداية الدورة. غير كده بتبدأ دورة جديدة.
+export function doneUpdate(now = new Date(), r = {}) {
   const stamp = localInputValue(now);
-  return { lastDate: stamp, cycleStart: stamp, anchorDay: now.getDate(), manualStatus: "" };
+  if (r.kind === "mini") return { lastDate: stamp, cycleStart: stamp, anchorDay: now.getDate(), manualStatus: "" };
+  if (opsInProgress(r)) {
+    return { opsDone: Number(r.opsDone) + 1, opsDay: dayKey(now), opsToday: opsToday(r, now) + 1, manualStatus: "" };
+  }
+  return { lastDate: stamp, cycleStart: stamp, anchorDay: now.getDate(), manualStatus: "", opsDone: 1, opsDay: dayKey(now), opsToday: 1 };
 }
