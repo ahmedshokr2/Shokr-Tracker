@@ -67,6 +67,16 @@ function dateLabel(s) {
     : "—";
 }
 
+// متأخر = موعده قبل بداية النهاردة (بالتقويم). موعد النهاردة مش متأخر مهما كانت الساعة.
+function startOfToday() {
+  const n = new Date();
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+}
+
+function isOverdue(d) {
+  return !!d && +d < +startOfToday();
+}
+
 function countdown(r) {
   if (r.manualStatus) {
     return { text: esc(r.manualStatus), cls: "manual" };
@@ -76,7 +86,7 @@ function countdown(r) {
   if (!d) return { text: "موعد غير محدد", cls: "manual" };
 
   let delta = +d - Date.now();
-  const overdue = delta < 0;
+  const overdue = isOverdue(d);
   delta = Math.abs(delta);
 
   const sec = Math.floor(delta / 1000);
@@ -210,13 +220,13 @@ function render() {
   ).length;
 
   $("lateCount").textContent = eligible.filter(r =>
-    +dueDate(r) < now
+    isOverdue(dueDate(r))
   ).length;
 
   const soonPhones = new Set(
     eligible.filter(r => {
       const delta = +dueDate(r) - now;
-      return delta >= 0 && delta <= THREE_DAYS;
+      return !isOverdue(dueDate(r)) && delta <= THREE_DAYS;
     }).map(r => String(r.phone || "").replace(/\s/g, ""))
   );
 
@@ -244,12 +254,12 @@ function render() {
     const matchesFilter = filter === "all" || items.some(r => {
       const d = dueDate(r);
 
-      if (filter === "due") return d && +d <= now;
+      if (filter === "due") return d && (isOverdue(d) || d.toDateString() === new Date().toDateString());
 
       if (filter === "soon") {
         if (!d) return false;
         const delta = +d - now;
-        return delta >= 0 && delta <= THREE_DAYS;
+        return !isOverdue(d) && delta <= THREE_DAYS;
       }
 
       return r.kind === filter;
