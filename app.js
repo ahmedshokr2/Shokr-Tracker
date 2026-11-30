@@ -218,32 +218,33 @@ $("notifyBtn")?.addEventListener("click", async () => {
   refreshReminders();
 });
 
-// أرباح الشهر: كل "تمت العملية" بتتسجل في doneLog. الربح = عدد العمليات × ربح العملية (بتحدده انت).
-const RATE_KEY = "profitPerOp";
+// أرباح الشهر: كل "تمت العملية" بتتسجل في doneLog.
+// الربح = عمليات الخصم × 95 + أرقام الميني × 300 (قابلة للتعديل بالضغط على الكارت).
+const RATES = { discount: ["profitDiscount", 95], mini: ["profitMini", 300] };
+const rateOf = k => Number(localStorage.getItem(RATES[k][0])) || RATES[k][1];
 function monthStats() {
   const mk = localInputValue(new Date()).slice(0, 7);
-  let ops = 0;
-  const phones = new Set();
+  const out = { discount: 0, mini: 0, phones: new Set() };
   for (const r of records) {
     const n = (r.doneLog || []).filter(x => String(x).slice(0, 7) === mk).length;
-    if (n) { ops += n; phones.add(phoneKey(r)); }
+    if (n) { out[r.kind === "mini" ? "mini" : "discount"] += n; out.phones.add(phoneKey(r)); }
   }
-  return { ops, numbers: phones.size };
+  return out;
 }
 function renderMonthStats() {
   const el = $("profitCount");
   if (!el) return;
-  const { ops, numbers } = monthStats();
-  const rate = Number(localStorage.getItem(RATE_KEY)) || 0;
-  el.textContent = rate ? (ops * rate).toLocaleString("en-US") : "—";
-  $("profitSub").textContent = `${numbers} رقم · ${ops} عملية${rate ? "" : " · اضغط وحدد ربح العملية"}`;
+  const m = monthStats();
+  el.textContent = (m.discount * rateOf("discount") + m.mini * rateOf("mini")).toLocaleString("en-US") + " ج";
+  $("profitSub").textContent = `${m.phones.size} رقم · خصم ${m.discount} × ${rateOf("discount")} · ميني ${m.mini} × ${rateOf("mini")}`;
 }
 $("profitStat")?.addEventListener("click", () => {
-  const cur = localStorage.getItem(RATE_KEY) || "";
-  const v = prompt("ربح العملية الواحدة كام؟", cur);
-  if (v === null) return;
-  const n = Number(String(v).replace(/[^\d.]/g, ""));
-  if (n > 0) localStorage.setItem(RATE_KEY, String(n)); else localStorage.removeItem(RATE_KEY);
+  for (const [k, label] of [["discount", "ربح عملية الخصم"], ["mini", "ربح الرقم في الميني"]]) {
+    const v = prompt(label + " (جنيه)؟", String(rateOf(k)));
+    if (v === null) return;
+    const n = Number(String(v).replace(/[^\d.]/g, ""));
+    if (n > 0) localStorage.setItem(RATES[k][0], String(n)); else localStorage.removeItem(RATES[k][0]);
+  }
   renderMonthStats();
 });
 
