@@ -22,7 +22,7 @@ import {
   arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-import { localInputValue, parseDate, dueDate, doneUpdate, opsInProgress, opsToday, OPS_PER_CYCLE, OPS_PER_DAY } from "./dates.js";
+import { localInputValue, stampSec, dayKey, parseDate, dueDate, doneUpdate, opsInProgress, opsToday, OPS_PER_CYCLE, OPS_PER_DAY } from "./dates.js";
 import { buildReminders, enableNotifications, permissionState, scheduleNative, webCheck, isNative } from "./reminders.js";
 
 const $ = id => document.getElementById(id);
@@ -31,6 +31,7 @@ let currentUser = null;
 let records = [];
 let filter = "all";
 let tickTimer = null;
+let tickN = 0;
 let loading = false;
 let authLoading = false;
 
@@ -140,13 +141,17 @@ function friendly(e) {
 
   const errors = {
     "auth/invalid-credential": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    "auth/invalid-login-credentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    "auth/user-disabled": "الحساب ده متوقف.",
+    "auth/missing-password": "اكتب كلمة المرور.",
+    "auth/internal-error": "خطأ مؤقت في الخدمة. جرّب تاني.",
+    "auth/network-request-failed": "في مشكلة اتصال بالإنترنت.",
     "auth/user-not-found": "الحساب غير موجود. تأكد من البريد أو أنشئ حسابًا.",
     "auth/wrong-password": "كلمة المرور غير صحيحة.",
     "auth/email-already-in-use": "البريد الإلكتروني مستخدم بالفعل.",
     "auth/weak-password": "كلمة المرور لازم تكون 6 أحرف على الأقل.",
     "auth/invalid-email": "راجع صيغة البريد الإلكتروني.",
     "auth/too-many-requests": "محاولات كثيرة. استنى شوية وجرب تاني.",
-    "auth/network-request-failed": "في مشكلة اتصال بالإنترنت.",
     "auth/operation-not-allowed": "طريقة تسجيل الدخول غير مفعّلة في Firebase.",
     "permission-denied": "الصلاحيات مرفوضة. راجع قواعد Firestore.",
     "unavailable": "الخدمة غير متاحة مؤقتًا. حاول مرة أخرى."
@@ -171,23 +176,38 @@ async function load() {
 }
 
 // تجهيز التنبيهات من نفس حساب المواعيد (من غير ما نغيّر أي بيانات).
-function reminderList() {
-  return buildReminders(records.filter(r => !r.manualStatus && dueDate(r)).map(r => ({
+function reminderItems() {
+  return records.filter(r => !r.manualStatus && dueDate(r)).map(r => ({
     id: r.id,
     label: r.kind === "discount" ? "الخصم" : "الميني باك",
+    exact: r.kind === "mini",
     name: r.name,
     phone: r.phone,
-    due: dueDate(r)
-  })));
+    due: new Date(+dueDate(r))
+  }));
+}
+
+// تذكير خفيف للخصم (مش بالثانية): الساعة 9 مساءً لو لسه في أرقام ناقصها عمليات.
+function softReminders() {
+  const now = new Date();
+  const open = records.filter(r => r.kind === "discount" && opsInProgress(r));
+  if (!open.length) return [];
+  const pendingToday = open.filter(r => opsToday(r, now) < OPS_PER_DAY).length;
+  const at = new Date(now); at.setHours(21, 0, 0, 0);
+  let n = pendingToday;
+  if (+at <= +now || !pendingToday) { at.setDate(at.getDate() + 1); n = open.length; }
+  return [{ id: hashKey("soft-discount"), title: "عمليات الخصم", body: `${n} رقم لسه ناقصها عمليات`, at }];
+}
+
+function reminderList() {
+  return buildReminders(reminderItems()).concat(softReminders());
 }
 
 async function refreshReminders() {
   try {
     const list = reminderList();
     if (isNative()) await scheduleNative(list);
-    else await webCheck(buildReminders(records.filter(r => !r.manualStatus && dueDate(r)).map(r => ({
-      id: r.id, label: r.kind === "discount" ? "الخصم" : "الميني باك", name: r.name, phone: r.phone, due: new Date(+dueDate(r))
-    }))).concat(overdueNow()));
+    else await webCheck(list.concat(overdueNow()));
   } catch (e) { console.warn("reminders", e); }
   updateNotifyUi();
 }
@@ -208,7 +228,7 @@ async function updateNotifyUi() {
   const native = isNative();
   note.classList.toggle("hidden", st !== "granted");
   note.textContent = native
-    ? "التنبيهات شغالة: هتوصلك على الموبايل قبل كل موعد بيوم الساعة 9 صباحًا وفي وقت الموعد، حتى لو التطبيق مقفول."
+    ? "التنبيهات شغالة: الميني قبلها بيوم وساعة ودقيقة وفي الثانية بالظبط، والخصم تذكير 9 مساءً، حتى لو التطبيق مقفول."
     : "التنبيهات شغالة أثناء فتح الموقع بس. لتنبيهات والتطبيق مقفول استخدم تطبيق الأندرويد.";
 }
 
@@ -273,7 +293,109 @@ document.addEventListener("click", async e => {
   if (btn) { const old = btn.dataset.l || btn.textContent; btn.dataset.l = old; btn.textContent = ok ? "اتنسخ ✓" : "مش اتنسخ"; setTimeout(() => { btn.textContent = old; }, 1500); }
 });
 
+// ===== شاشة اليوم =====
+const TODAY = () => dayKey(new Date());
+const fmtSec = d => new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }).format(d);
+const hm = st => {
+  const m = String(st).match(/T(\d{2}):(\d{2})/);
+  if (!m) return "";
+  let h = Number(m[1]); const ap = h >= 12 ? "م" : "ص"; h = h % 12 || 12;
+  return `${h}:${m[2]} ${ap}`;
+};
+function clockText(ms) {
+  ms = Math.max(0, ms);
+  const sec = Math.floor(ms / 1000);
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+  return `${d ? d + "d " : ""}${pad(h)}:${pad(m)}:${pad(x)}`;
+}
+function tapsOnDay(r, key) { return (r.doneLog || []).filter(x => String(x).slice(0, 10) === key).sort(); }
+
+function todayProfit() {
+  const key = TODAY();
+  let d = 0, m = 0;
+  for (const r of records) {
+    const n = tapsOnDay(r, key).length;
+    if (r.kind === "mini") m += n; else d += n;
+  }
+  return { ops: d + m, value: d * rateOf("discount") + m * rateOf("mini") };
+}
+
+function todayCard(r) {
+  const phone = String(r.phone || "").replace(/\s/g, "");
+  const copy = `<button class="t-copy" type="button" data-copy="${esc(phone)}" aria-label="نسخ الرقم">⧉</button>`;
+  const who = r.name ? esc(r.name) + " · " : "";
+  if (r.kind === "mini") {
+    const d = dueDate(r), over = +d <= Date.now();
+    const noSec = String(r.lastDate || r.cycleStart || "").length < 19;
+    return `<div class="t-card"><div class="t-row"><div class="t-info"><div class="t-num">${esc(phone)}</div>
+      <div class="t-meta">${who}ميني · الموعد ${fmtSec(d)}</div></div>${copy}</div>
+      <div class="t-exact ${over ? "late" : ""}"><small>${over ? "متأخر منذ الموعد" : "باقي على الميني"}</small><div class="t-clock" data-tick="${over ? "up" : "down"}" data-ts="${+d}"></div></div>
+      ${noSec ? '<div class="t-meta">الثواني مش متسجلة للوقت ده (:00). عدّلها من تاب الأرقام لو محتاجها بالظبط.</div>' : ""}
+      <button class="t-big mini" type="button" data-action="done" data-id="${esc(r.id)}">تمت الميني · ${rateOf("mini")} ج</button></div>`;
+  }
+  const inProg = opsInProgress(r);
+  const n = inProg ? opsToday(r) : 0;
+  const total = inProg ? Number(r.opsDone) : 0;
+  const taps = tapsOnDay(r, TODAY());
+  const slots = [0, 1].map(i => i < n
+    ? `<div class="t-slot done"><span>عملية ${i + 1}</span><span class="st">تمت ✓${taps[i] ? " الساعة " + hm(taps[i]) : ""}</span></div>`
+    : `<div class="t-slot ${i === n ? "next" : ""}"><span>عملية ${i + 1}</span><span class="st">لسه</span></div>`).join("");
+  const full = n >= OPS_PER_DAY;
+  const label = full ? "خلصت حصة النهاردة · كمّل بكرة"
+    : `${inProg ? `تمت العملية ${total + 1} من ${OPS_PER_CYCLE}` : "ابدأ الدورة · عملية 1"} · ${rateOf("discount")} ج`;
+  const bar = `<div class="t-bar">${Array.from({ length: OPS_PER_CYCLE }, (_, i) => `<i class="${i < total ? "on" : ""}"></i>`).join("")}</div>`;
+  return `<div class="t-card"><div class="t-row"><div class="t-info"><div class="t-num">${esc(phone)}</div>
+    <div class="t-meta">${who}الإجمالي ${total} من ${OPS_PER_CYCLE}</div></div>${copy}</div>${bar}${slots}
+    <button class="t-big" type="button" data-action="done" data-id="${esc(r.id)}" ${full ? "disabled" : ""}>${label}</button></div>`;
+}
+
+let todaySig = "";
+function renderToday() {
+  const box = $("viewToday");
+  if (!box) return;
+  const now = Date.now();
+  const live = records.filter(r => !r.manualStatus && dueDate(r));
+  const minis = live.filter(r => r.kind === "mini" && !isStale(dueDate(r)) && +dueDate(r) - now <= THREE_DAYS)
+    .sort((a, b) => +dueDate(a) - +dueDate(b));
+  const discounts = records.filter(r => r.kind === "discount" && !r.manualStatus && dueDate(r) && (opsInProgress(r) ||
+      (isOverdue(dueDate(r)) && !isStale(dueDate(r))) || dueDate(r).toDateString() === new Date().toDateString()))
+    .sort((a, b) => (opsInProgress(b) ? 1 : 0) - (opsInProgress(a) ? 1 : 0));
+  const tp = todayProfit(), mp = monthStats();
+  const month = mp.discount * rateOf("discount") + mp.mini * rateOf("mini");
+  const html = `
+    <div class="t-hero"><div><small>ربح النهاردة · ${tp.ops} عملية</small><strong>${tp.value.toLocaleString("en-US")} ج</strong></div>
+      <div style="text-align:left"><small>الشهر</small><strong style="font-size:20px">${month.toLocaleString("en-US")} ج</strong></div></div>
+    <div class="t-sec"><span>الميني (بالثانية)</span><span class="t-pill ${minis.some(r => +dueDate(r) <= now) ? "red" : ""}">${minis.length}</span></div>
+    ${minis.map(todayCard).join("") || '<div class="t-empty">مفيش ميني مستحق أو قريب.</div>'}
+    <div class="t-sec"><span>الخصم</span><span class="t-pill">${discounts.length} رقم</span></div>
+    ${discounts.map(todayCard).join("") || '<div class="t-empty">مفيش خصم مستحق النهاردة.</div>'}`;
+  if (html !== todaySig) { todaySig = html; box.innerHTML = html; }
+  tickToday();
+}
+function tickToday() {
+  const now = Date.now();
+  document.querySelectorAll("#viewToday [data-tick]").forEach(el => {
+    const ts = Number(el.dataset.ts);
+    const t = clockText(el.dataset.tick === "up" ? now - ts : ts - now);
+    if (el.textContent !== t) el.textContent = t;
+    // لو الميني وصل موعده بنعيد الرسم عشان يتحول لعدّاد "متأخر".
+    if (el.dataset.tick === "down" && ts <= now) todaySig = "";
+  });
+}
+
+let currentTab = "today";
+function showTab(name) {
+  currentTab = name;
+  $("viewToday").classList.toggle("hidden", name !== "today");
+  $("viewNumbers").classList.toggle("hidden", name !== "numbers");
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  if (name === "numbers") render(); else renderToday();
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
 function render() {
+  renderToday();
   const now = Date.now();
   const eligible = records.filter(r => !r.manualStatus && dueDate(r));
   const groups = new Map();
@@ -411,7 +533,7 @@ function render() {
 function resetForm() {
   $("numberForm").reset();
   $("editId").value = "";
-  $("lastDate").value = localInputValue();
+  $("lastDate").value = stampSec();
   $("formTitle").textContent = "إضافة سجل جديد";
   $("cancelEdit").classList.add("hidden");
   message("formMsg", "");
@@ -491,7 +613,7 @@ $("numberForm").addEventListener("submit", async e => {
 $("cancelEdit").addEventListener("click", resetForm);
 
 // أزرار التعديل وتسجيل العملية والحذف.
-$("records").addEventListener("click", async e => {
+$("appView").addEventListener("click", async e => {
   const b = e.target.closest("button[data-action]");
   if (!b || !currentUser || b.disabled) return;
 
@@ -503,10 +625,11 @@ $("records").addEventListener("click", async e => {
     $("personName").value = r.name || "";
     $("phone").value = r.phone || "";
     $("kind").value = r.kind || "discount";
-    $("lastDate").value = (r.lastDate || r.cycleStart || "").slice(0, 16);
+    $("lastDate").value = (r.lastDate || r.cycleStart || "").slice(0, 19);
     $("manualStatus").value = r.manualStatus || "";
     $("formTitle").textContent = "تعديل السجل";
     $("cancelEdit").classList.remove("hidden");
+    showTab("numbers");
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
@@ -683,6 +806,13 @@ function validateCredentials() {
   return { email, password: passwordInput.value };
 }
 
+// تفضيل البريد المحفوظ + إظهار كلمة المرور.
+$("pwToggle")?.addEventListener("click", () => {
+  const p = $("password"), show = p.type === "password";
+  p.type = show ? "text" : "password";
+  $("pwToggle").textContent = show ? "إخفاء" : "إظهار";
+});
+
 // تسجيل الدخول.
 $("authForm").addEventListener("submit", async e => {
   e.preventDefault();
@@ -800,8 +930,10 @@ onAuthStateChanged(auth, async user => {
     try {
       await load();
 
+      showTab(currentTab);
       tickTimer = setInterval(() => {
-        render();
+        if (currentTab === "numbers") render();
+        else { tickToday(); if (!todaySig || ++tickN % 30 === 0) renderToday(); }
       }, 1000);
     } catch (e) {
       message("formMsg", friendly(e));
