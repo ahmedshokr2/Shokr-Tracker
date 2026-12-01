@@ -15,15 +15,16 @@
 </head>
 <body>
 <section id="authView" class="auth-shell">
-  <div class="brand-mark">S<span>·</span>T</div>
-  <div class="eyebrow">AHMED SHOKR / PERSONAL WORKSPACE</div>
-  <h1>متتبع شكر</h1>
-  <p class="muted">كل مواعيدك وأرقامك في مكان واحد، بأمان ومزامنة مباشرة.</p>
+  <div class="auth-head">
+    <div class="brand-mark">S<span>·</span>T</div>
+    <h1>متتبع شكر</h1>
+    <p>كل مواعيدك وأرقامك في مكان واحد</p>
+  </div>
   <form id="authForm">
     <label for="email">البريد الإلكتروني</label>
-    <input id="email" type="email" autocomplete="username" required placeholder="name@example.com">
+    <input id="email" type="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required placeholder="name@example.com">
     <label for="password">كلمة المرور</label>
-    <input id="password" type="password" autocomplete="current-password" required minlength="6" placeholder="كلمة المرور">
+    <div class="pw-wrap"><input id="password" type="password" autocomplete="current-password" required minlength="6" placeholder="كلمة المرور"><button id="pwToggle" class="pw-toggle" type="button" aria-label="إظهار كلمة المرور">إظهار</button></div>
     <button class="btn primary full" id="loginBtn" type="submit">تسجيل الدخول</button>
     <button class="btn secondary full" id="forgotPasswordBtn" type="button">نسيت كلمة المرور؟</button>
     <button class="btn secondary full" id="signupBtn" type="button">إنشاء حساب جديد</button>
@@ -49,6 +50,9 @@
   <section id="alertBar" class="alert-bar hidden" role="status" aria-live="polite"></section>
   <p id="notifyNote" class="notify-note hidden"></p>
 
+  <section id="viewToday" class="view-today"></section>
+
+  <div id="viewNumbers" class="hidden">
   <section class="hero">
     <div>
       <div class="eyebrow green-text">لوحة المتابعة</div>
@@ -79,7 +83,7 @@
         <div><label for="personName">اسم صاحب الرقم <span class="muted">(اختياري)</span></label><input id="personName" maxlength="80" placeholder="الاسم"></div>
         <div><label for="phone">رقم الموبايل</label><input id="phone" required inputmode="tel" maxlength="20" placeholder="01xxxxxxxxx"></div>
         <div><label for="kind">نوع المتابعة</label><select id="kind"><option value="discount">الخصم · 34 يومًا</option><option value="mini">الميني باك · شهري</option></select></div>
-        <div><label for="lastDate">تاريخ ووقت آخر عملية</label><input id="lastDate" type="datetime-local" required></div>
+        <div><label for="lastDate">تاريخ ووقت آخر عملية</label><input id="lastDate" type="datetime-local" step="1" required></div>
         <div><label for="manualStatus">الحالة (اختياري)</label><select id="manualStatus"><option value="">حساب الموعد تلقائيًا</option><option value="متاح">متاح</option><option value="مش عارف">مش عارف</option></select></div>
       </div>
       <div class="form-actions">
@@ -115,7 +119,12 @@
     <div class="records" id="records"></div>
     <div id="empty" class="empty hidden">مفيش سجلات مطابقة. جرّب تغيّر البحث أو أضف سجل جديد.</div>
   </section>
+  </div>
   <footer>SHOKR TRACKER <span>•</span> بياناتك خاصة بحسابك</footer>
+  <nav class="tabbar" aria-label="التنقل">
+    <button class="tab active" data-tab="today" type="button"><b>🏠</b>اليوم</button>
+    <button class="tab" data-tab="numbers" type="button"><b>📋</b>الأرقام</button>
+  </nav>
 </main>
 <script type="module" src="./app.js"></script>
 </body>
