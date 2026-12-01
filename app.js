@@ -226,7 +226,9 @@ function monthStats() {
   const mk = localInputValue(new Date()).slice(0, 7);
   const out = { discount: 0, mini: 0, phones: new Set() };
   for (const r of records) {
-    const n = (r.doneLog || []).filter(x => String(x).slice(0, 7) === mk).length;
+    let n = (r.doneLog || []).filter(x => String(x).slice(0, 7) === mk).length;
+    // عمليات الدورة الحالية اللي اتعملت قبل التحديث: العداد opsDone هو المرجع.
+    if (r.kind !== "mini" && Number.isFinite(Number(r.opsDone)) && r.opsDone !== null && r.opsDone !== undefined && String(r.cycleStart || r.lastDate || "").slice(0, 7) === mk) n = Math.max(n, Number(r.opsDone));
     if (n) { out[r.kind === "mini" ? "mini" : "discount"] += n; out.phones.add(phoneKey(r)); }
   }
   return out;
@@ -518,7 +520,7 @@ $("records").addEventListener("click", async e => {
       // القاعدة الجديدة: وقت الضغط على "تمت العملية" هو أساس الموعد القادم.
       const now = new Date();
       const patch = doneUpdate(now, r);
-      const stamp = localInputValue(now);
+      const stamp = localInputValue(now) + ":" + String(now.getSeconds()).padStart(2, "0") + "." + String(now.getMilliseconds()).padStart(3, "0");
 
       await updateDoc(
         doc(db, "users", currentUser.uid, "numbers", r.id),
