@@ -20,6 +20,15 @@ export function buildReminders(items) {
   for (const it of items) {
     const t = +it.due;
     const title = `${it.phone} - موعد ${it.label}`;
+    if (it.exact) {
+      // ميني: تنبيهات بالثانية قبل الموعد بيوم وساعة ودقيقة وفي الموعد بالظبط.
+      const who2 = it.name ? `${it.name} - ${it.phone}` : it.phone;
+      for (const [off, tag, txt] of [[DAY, "e1", "بعد يوم"], [3600000, "e2", "بعد ساعة"], [60000, "e3", "بعد دقيقة"], [0, "e4", "دلوقتي بالظبط"]]) {
+        const at = new Date(t - off);
+        if (+at > now) out.push({ id: hashId(it.id + tag), title: off ? `ميني ${txt}: ${it.phone}` : `ميني دلوقتي: ${it.phone}`, body: `${who2} - الميني ${txt}`, at });
+      }
+      continue;
+    }
     const who = it.name ? `${it.name} - ${it.phone}` : it.phone;
     // قبل الموعد بيوم، الساعة 9 صباحًا بتوقيت الجهاز.
     const pre = new Date(t - DAY); pre.setHours(9, 0, 0, 0);
@@ -32,6 +41,11 @@ export function buildReminders(items) {
 export async function enableNotifications() {
   if (isNative() && LN()) {
     const r = await LN().requestPermissions();
+    // أندرويد 12+: تنبيه بالثانية محتاج إذن المنبهات الدقيقة.
+    try {
+      const ex = await LN().checkExactNotificationSetting?.();
+      if (ex && ex.exact_alarm !== "granted") await LN().changeExactNotificationSetting?.();
+    } catch {}
     return r.display === "granted";
   }
   if (!("Notification" in window)) return false;
