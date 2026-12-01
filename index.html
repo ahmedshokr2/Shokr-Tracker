@@ -34,25 +34,12 @@
 </section>
 
 <main id="appView" class="hidden">
-  <header class="topbar">
-    <div class="brand-lockup">
-      <div class="brand-mark smallmark">S<span>·</span>T</div>
-      <div><div class="eyebrow">AHMED SHOKR</div><h1>متتبع شكر</h1></div>
-    </div>
-    <div class="top-actions">
-      <button id="themeBtn" class="btn secondary theme-btn" type="button" aria-label="تبديل الوضع الليلي">☾ ليلي</button>
-      <button id="notifyBtn" class="btn secondary" type="button">تفعيل التنبيهات</button>
-      <span id="userBadge" class="user-badge">متصل</span>
-      <button id="logoutBtn" class="btn secondary" type="button">خروج</button>
-    </div>
-  </header>
 
-  <section id="alertBar" class="alert-bar hidden" role="status" aria-live="polite"></section>
-  <p id="notifyNote" class="notify-note hidden"></p>
 
   <section id="viewToday" class="view-today"></section>
 
   <div id="viewNumbers" class="hidden">
+  <section id="alertBar" class="alert-bar hidden" role="status" aria-live="polite"></section>
   <section class="hero">
     <div>
       <div class="eyebrow green-text">لوحة المتابعة</div>
@@ -72,27 +59,6 @@
     </article>
   </section>
 
-  <section class="panel">
-    <div class="section-heading">
-      <div><div class="eyebrow">إدارة السجلات</div><h2 id="formTitle">إضافة سجل جديد</h2></div>
-      <span class="live-dot">متصل بقاعدة البيانات</span>
-    </div>
-    <form id="numberForm">
-      <input type="hidden" id="editId">
-      <div class="form-grid">
-        <div><label for="personName">اسم صاحب الرقم <span class="muted">(اختياري)</span></label><input id="personName" maxlength="80" placeholder="الاسم"></div>
-        <div><label for="phone">رقم الموبايل</label><input id="phone" required inputmode="tel" maxlength="20" placeholder="01xxxxxxxxx"></div>
-        <div><label for="kind">نوع المتابعة</label><select id="kind"><option value="discount">الخصم · 34 يومًا</option><option value="mini">الميني باك · شهري</option></select></div>
-        <div><label for="lastDate">تاريخ ووقت آخر عملية</label><input id="lastDate" type="datetime-local" step="1" required></div>
-        <div><label for="manualStatus">الحالة (اختياري)</label><select id="manualStatus"><option value="">حساب الموعد تلقائيًا</option><option value="متاح">متاح</option><option value="مش عارف">مش عارف</option></select></div>
-      </div>
-      <div class="form-actions">
-        <button class="btn primary" type="submit">حفظ السجل</button>
-        <button class="btn secondary hidden" id="cancelEdit" type="button">إلغاء</button>
-      </div>
-      <p id="formMsg" class="message" aria-live="polite"></p>
-    </form>
-  </section>
 
   <section class="panel">
     <div class="section-heading">
@@ -120,10 +86,55 @@
     <div id="empty" class="empty hidden">مفيش سجلات مطابقة. جرّب تغيّر البحث أو أضف سجل جديد.</div>
   </section>
   </div>
+
+  <section id="viewProfit" class="hidden"></section>
+
+  <section id="viewMore" class="hidden">
+    <div class="t-head"><div><h1>المزيد</h1><div class="t-sub" id="moreUser"></div></div></div>
+    <div class="t-card">
+      <div class="more-row"><span>المظهر</span><button id="themeBtn" class="btn secondary theme-btn" type="button" aria-label="تبديل الوضع الليلي">☾ ليلي</button></div>
+      <div class="more-row"><span>التنبيهات</span><button id="notifyBtn" class="btn secondary" type="button">تفعيل التنبيهات</button></div>
+      <p id="notifyNote" class="notify-note hidden"></p>
+    </div>
+    <div class="t-card"><b>تذكيرات عمليات الخصم</b><div id="remPrefsMore"></div></div>
+    <div class="t-card"><b>الأوقات الافتراضية للأرقام الجديدة</b>
+      <div class="two" style="margin-top:10px"><input id="defT1" type="time"><input id="defT2" type="time"></div>
+      <div class="t-meta">كل رقم ليه أوقاته الخاصة. دي بتتحط لأي رقم جديد أو رقم مالوش أوقات.</div></div>
+    <div class="t-card"><div class="more-row"><span>ربح العمليات</span><button id="ratesBtn" class="btn secondary" type="button">تعديل (95 / 300)</button></div>
+      <div class="more-row"><span>نسخة احتياطية CSV</span><button id="exportBtn2" class="btn secondary" type="button">تنزيل</button></div></div>
+    <div class="t-card"><div class="more-row"><span id="userBadge" class="user-badge">متصل</span><button id="logoutBtn" class="btn danger" type="button">خروج</button></div></div>
+  </section>
+  <section id="addPanel" class="panel sheet">
+    <div class="section-heading">
+      <div><div class="eyebrow">إدارة السجلات</div><h2 id="formTitle">إضافة سجل جديد</h2></div>
+      <button id="closeSheet" class="btn secondary" type="button">إغلاق</button>
+    </div>
+    <form id="numberForm">
+      <input type="hidden" id="editId">
+      <div class="form-grid">
+        <div><label for="personName">اسم صاحب الرقم <span class="muted">(اختياري)</span></label><input id="personName" maxlength="80" placeholder="الاسم"></div>
+        <div><label for="phone">رقم الموبايل</label><input id="phone" required inputmode="tel" maxlength="20" placeholder="01xxxxxxxxx"></div>
+        <div><label for="kind">نوع المتابعة</label><select id="kind"><option value="discount">الخصم · 34 يومًا</option><option value="mini">الميني باك · شهري</option></select></div>
+        <div><label for="lastDate">تاريخ ووقت آخر عملية</label><input id="lastDate" type="datetime-local" step="1" required></div>
+        <div id="opTimesBox"><label>أوقات عمليات الخصم (عملية 1 / عملية 2)</label><div class="two"><input id="opT1" type="time" value="10:30"><input id="opT2" type="time" value="21:30"></div></div>
+        <div><label for="manualStatus">الحالة (اختياري)</label><select id="manualStatus"><option value="">حساب الموعد تلقائيًا</option><option value="متاح">متاح</option><option value="مش عارف">مش عارف</option></select></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn primary" type="submit">حفظ السجل</button>
+        <button class="btn secondary hidden" id="cancelEdit" type="button">إلغاء</button>
+      </div>
+      <p id="formMsg" class="message" aria-live="polite"></p>
+    </form>
+  </section>
+  <div id="sheetBack" class="sheet-back hidden"></div>
+  <div id="timerView" class="timer-view hidden"></div>
   <footer>SHOKR TRACKER <span>•</span> بياناتك خاصة بحسابك</footer>
+  <button id="fab" class="fab" type="button" aria-label="إضافة رقم">+</button>
   <nav class="tabbar" aria-label="التنقل">
     <button class="tab active" data-tab="today" type="button"><b>🏠</b>اليوم</button>
     <button class="tab" data-tab="numbers" type="button"><b>📋</b>الأرقام</button>
+    <button class="tab" data-tab="profit" type="button"><b>📈</b>الأرباح</button>
+    <button class="tab" data-tab="more" type="button"><b>⚙️</b>المزيد</button>
   </nav>
 </main>
 <script type="module" src="./app.js"></script>
