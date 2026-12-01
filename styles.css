@@ -187,3 +187,46 @@ button.copy-phone{background:none;border:0;padding:0;font-family:inherit;cursor:
 .auth-shell .btn{border-radius:14px;min-height:48px;font-size:15px}
 .auth-shell .btn.primary{background:#0f766e;border-color:#0f766e}
 .brand-mark{direction:ltr}
+
+/* ===== التصميم النهائي: شاشة اليوم / الموقّت / الأرباح / المزيد ===== */
+.noscroll{overflow:hidden}
+.t-head{display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px}
+.t-head h1{font-size:24px;font-weight:800;margin:0}
+.t-sub{font-size:13px;color:var(--muted)}
+.t-av{width:40px;height:40px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.t-chip{font-size:11px;padding:4px 10px;border-radius:99px;font-weight:800;white-space:nowrap}
+.t-chip.red{background:var(--red-soft);color:var(--red)}
+.t-chip.blue{background:var(--brand-soft);color:var(--brand)}
+.t-exact{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding:8px 12px;border-radius:12px;background:var(--card2);font-size:12px;color:var(--muted)}
+.t-exact .t-clock{font-size:15px;color:var(--text)}
+.t-slot{width:100%;border:0;text-align:right;color:var(--text);font-family:inherit}
+.t-slot b{font-size:15px;direction:ltr}
+.t-slot.next{cursor:pointer}
+.t-slot.lateop,.t-slot.lateop .st{background:var(--red-soft);color:var(--red)}
+.t-slot.lateop{border-color:var(--red)}
+.t-link{display:block;margin:14px auto;background:none;border:0;color:var(--muted);font-weight:800;font-size:13px}
+.t-close{width:40px;height:40px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:16px}
+.timer-view{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:18px 16px 40px;max-width:520px;margin:0 auto}
+.ring{width:250px;height:250px;border-radius:50%;margin:10px auto 16px;display:flex;align-items:center;justify-content:center;background:conic-gradient(var(--brand) 0 50%,var(--line) 50% 100%)}
+.ring-in{width:206px;height:206px;border-radius:50%;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ring-clock{font-size:34px;font-weight:800;direction:ltr;font-variant-numeric:tabular-nums;line-height:1.3}
+.ring-clock.lateop{color:var(--red);font-size:24px}
+.more-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0}
+.more-row+.more-row{border-top:1px solid var(--line)}
+.sw{border:0;border-radius:99px;padding:6px 14px;font-weight:800;font-size:12px;background:var(--chip);color:var(--muted)}
+.sw.on{background:var(--brand-soft);color:var(--brand)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two input{margin-bottom:0}
+.big2{font-size:22px;font-weight:800}
+.chart{display:flex;align-items:flex-end;gap:7px;height:110px;margin-top:12px}
+.chart div{flex:1;background:var(--brand);border-radius:6px 6px 0 0;min-height:3px}
+.lbl{display:flex;gap:7px;font-size:10px;color:var(--muted);margin-top:4px}
+.lbl span{flex:1;text-align:center}
+.pm{display:flex;align-items:center;gap:8px;font-weight:800}
+.t-copy:disabled{opacity:.35}
+.fab{position:fixed;bottom:92px;left:18px;z-index:21;width:56px;height:56px;border-radius:50%;border:0;background:#f59e0b;color:#fff;font-size:30px;box-shadow:0 4px 12px #0003}
+.sheet{display:none}
+.sheet.open{display:block;position:fixed;z-index:45;bottom:0;left:0;right:0;max-height:90vh;overflow:auto;border-radius:28px 28px 0 0;margin:0 auto;max-width:560px;padding:18px 18px 28px}
+.sheet-back{position:fixed;inset:0;z-index:44;background:#0007}
+#opTimesBox{grid-column:1/-1}
+@media(max-width:760px){.form-grid #opTimesBox{grid-column:auto}}
