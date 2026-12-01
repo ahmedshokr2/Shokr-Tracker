@@ -134,3 +134,56 @@ button.copy-phone{background:none;border:0;padding:0;font-family:inherit;cursor:
 .copy-btn{padding:6px 12px;font-size:13px}
 .ops-progress{display:block;font-weight:800}
 .ops-progress small{display:block;font-weight:500;color:var(--muted)}
+
+/* ===== التصميم الجديد: شاشة اليوم + تابات ===== */
+#appView{padding-bottom:96px}
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:20;display:flex;justify-content:space-around;background:var(--card);border-top:1px solid var(--line);padding:8px 0 calc(8px + env(safe-area-inset-bottom));box-shadow:0 -2px 12px #0001}
+.tab{background:none;border:0;color:var(--muted);font-size:12px;font-weight:700;min-width:90px;padding:4px 10px}
+.tab b{display:block;font-size:20px;line-height:1.2}
+.tab.active{color:var(--brand)}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-left:70px}
+.pw-toggle{position:absolute;left:8px;top:7px;border:0;background:var(--brand-soft);color:var(--brand);border-radius:10px;padding:6px 12px;font-weight:700;font-size:12px}
+.t-hero{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;border-radius:22px;padding:14px 18px;margin-bottom:12px}
+.t-hero small{display:block;color:#d1fae5;font-size:12px}
+.t-hero strong{font-size:28px;font-weight:800;line-height:1.3}
+.t-sec{display:flex;justify-content:space-between;align-items:center;margin:16px 4px 8px;font-weight:800;font-size:15px}
+.t-pill{font-size:11px;padding:3px 10px;border-radius:99px;font-weight:700;background:var(--brand-soft);color:var(--brand)}
+.t-pill.red{background:var(--red-soft);color:var(--red)}
+.t-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px;margin-bottom:10px;box-shadow:var(--shadow)}
+.t-row{display:flex;align-items:center;gap:10px}
+.t-info{flex:1;min-width:0}
+.t-num{direction:ltr;text-align:right;font-size:19px;font-weight:800;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.t-meta{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.t-copy{border:0;background:var(--card2);color:var(--text);border-radius:12px;width:40px;height:40px;font-size:16px}
+.t-bar{display:flex;gap:4px;margin:10px 0 4px}
+.t-bar i{flex:1;height:8px;border-radius:9px;background:var(--line)}
+.t-bar i.on{background:var(--brand)}
+.t-slot{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px 12px;border-radius:12px;background:var(--card2);font-size:13px;font-weight:600}
+.t-slot .st{margin-right:auto;font-size:12px;font-weight:700}
+.t-slot.done{background:var(--brand-soft)}.t-slot.done .st{color:var(--brand)}
+.t-slot.next{background:var(--amber-soft);border:1.5px solid var(--amber-line)}.t-slot.next .st{color:var(--amber)}
+.t-slot.late{background:var(--red-soft)}.t-slot.late .st{color:var(--red)}
+.t-clock{font-variant-numeric:tabular-nums;direction:ltr;font-weight:800;font-size:16px}
+.t-big{display:block;width:100%;margin-top:10px;border:0;border-radius:14px;padding:13px;font-weight:800;font-size:14px;color:#fff;background:var(--brand)}
+.t-big.mini{background:#f59e0b}
+.t-big:disabled{opacity:.55}
+.t-exact{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--card2);text-align:center}
+.t-exact small{display:block;font-size:11px;color:var(--muted)}
+.t-exact .t-clock{font-size:26px}
+.t-exact.late{background:var(--red-soft);color:var(--red)}
+.t-empty{text-align:center;color:var(--muted);padding:24px 8px}
+
+/* شاشة تسجيل الدخول بالشكل الجديد */
+.auth-shell{width:min(420px,calc(100% - 28px));margin:0 auto;padding:0;overflow:hidden;border-radius:28px;margin-top:6vh}
+.auth-head{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;text-align:center;padding:32px 20px 28px}
+.auth-head .brand-mark{background:#fff;color:#0f766e;width:64px;height:64px;border-radius:20px;font-size:22px;margin:0 auto 14px}
+.auth-head .brand-mark span{color:#14b8a6}
+.auth-head h1{font-size:28px;margin:0 0 4px}
+.auth-head p{margin:0;color:#d1fae5;font-size:14px}
+.auth-shell form{margin:0;padding:24px 22px 8px}
+.auth-shell>small{display:block;text-align:center;padding:6px 22px 22px}
+.auth-shell input{border-radius:14px;background:var(--card2)}
+.auth-shell .btn{border-radius:14px;min-height:48px;font-size:15px}
+.auth-shell .btn.primary{background:#0f766e;border-color:#0f766e}
+.brand-mark{direction:ltr}
