@@ -175,9 +175,9 @@ async function load() {
   refreshReminders();
 }
 
-// تجهيز التنبيهات من نفس حساب المواعيد (من غير ما نغيّر أي بيانات).
+// تجهيز التنبيهات: الميني بالثانية، والخصم عند أوقات العمليات (لكل رقم).
 function reminderItems() {
-  return records.filter(r => !r.manualStatus && dueDate(r)).map(r => ({
+  return records.filter(r => !r.manualStatus && dueDate(r) && !opsInProgress(r)).map(r => ({
     id: r.id,
     label: r.kind === "discount" ? "الخصم" : "الميني باك",
     exact: r.kind === "mini",
@@ -187,20 +187,8 @@ function reminderItems() {
   }));
 }
 
-// تذكير خفيف للخصم (مش بالثانية): الساعة 9 مساءً لو لسه في أرقام ناقصها عمليات.
-function softReminders() {
-  const now = new Date();
-  const open = records.filter(r => r.kind === "discount" && opsInProgress(r));
-  if (!open.length) return [];
-  const pendingToday = open.filter(r => opsToday(r, now) < OPS_PER_DAY).length;
-  const at = new Date(now); at.setHours(21, 0, 0, 0);
-  let n = pendingToday;
-  if (+at <= +now || !pendingToday) { at.setDate(at.getDate() + 1); n = open.length; }
-  return [{ id: hashKey("soft-discount"), title: "عمليات الخصم", body: `${n} رقم لسه ناقصها عمليات`, at }];
-}
-
 function reminderList() {
-  return buildReminders(reminderItems()).concat(softReminders());
+  return buildReminders(reminderItems()).concat(opReminders()).sort((a, b) => a.at - b.at).slice(0, 200);
 }
 
 async function refreshReminders() {
@@ -228,7 +216,7 @@ async function updateNotifyUi() {
   const native = isNative();
   note.classList.toggle("hidden", st !== "granted");
   note.textContent = native
-    ? "التنبيهات شغالة: الميني قبلها بيوم وساعة ودقيقة وفي الثانية بالظبط، والخصم تذكير 9 مساءً، حتى لو التطبيق مقفول."
+    ? "التنبيهات شغالة: الميني قبلها بيوم وساعة ودقيقة وفي الثانية بالظبط، والخصم عند وقت كل عملية حسب إعدادات التذكير، حتى لو التطبيق مقفول."
     : "التنبيهات شغالة أثناء فتح الموقع بس. لتنبيهات والتطبيق مقفول استخدم تطبيق الأندرويد.";
 }
 
@@ -242,13 +230,14 @@ $("notifyBtn")?.addEventListener("click", async () => {
 // الربح = عمليات الخصم × 95 + أرقام الميني × 300 (قابلة للتعديل بالضغط على الكارت).
 const RATES = { discount: ["profitDiscount", 95], mini: ["profitMini", 300] };
 const rateOf = k => Number(localStorage.getItem(RATES[k][0])) || RATES[k][1];
-function monthStats() {
-  const mk = localInputValue(new Date()).slice(0, 7);
+function monthStats() { return monthStatsFor(localInputValue(new Date()).slice(0, 7)); }
+function monthStatsFor(mk) {
+  const isCur = mk === localInputValue(new Date()).slice(0, 7);
   const out = { discount: 0, mini: 0, phones: new Set() };
   for (const r of records) {
     let n = (r.doneLog || []).filter(x => String(x).slice(0, 7) === mk).length;
     // عمليات الدورة الحالية اللي اتعملت قبل التحديث: العداد opsDone هو المرجع.
-    if (r.kind !== "mini" && Number.isFinite(Number(r.opsDone)) && r.opsDone !== null && r.opsDone !== undefined && String(r.cycleStart || r.lastDate || "").slice(0, 7) === mk) n = Math.max(n, Number(r.opsDone));
+    if (isCur && r.kind !== "mini" && Number.isFinite(Number(r.opsDone)) && r.opsDone !== null && r.opsDone !== undefined && String(r.cycleStart || r.lastDate || "").slice(0, 7) === mk) n = Math.max(n, Number(r.opsDone));
     if (n) { out[r.kind === "mini" ? "mini" : "discount"] += n; out.phones.add(phoneKey(r)); }
   }
   return out;
@@ -260,7 +249,7 @@ function renderMonthStats() {
   el.textContent = (m.discount * rateOf("discount") + m.mini * rateOf("mini")).toLocaleString("en-US") + " ج";
   $("profitSub").textContent = `${m.phones.size} رقم · خصم ${m.discount} × ${rateOf("discount")} · ميني ${m.mini} × ${rateOf("mini")}`;
 }
-$("profitStat")?.addEventListener("click", () => {
+function editRates() {
   for (const [k, label] of [["discount", "ربح عملية الخصم"], ["mini", "ربح الرقم في الميني"]]) {
     const v = prompt(label + " (جنيه)؟", String(rateOf(k)));
     if (v === null) return;
@@ -268,7 +257,10 @@ $("profitStat")?.addEventListener("click", () => {
     if (n > 0) localStorage.setItem(RATES[k][0], String(n)); else localStorage.removeItem(RATES[k][0]);
   }
   renderMonthStats();
-});
+  todaySig = "";
+}
+$("profitStat")?.addEventListener("click", editRates);
+$("ratesBtn")?.addEventListener("click", editRates);
 
 // نسخ الرقم بضغطة.
 async function copyText(text) {
@@ -293,14 +285,64 @@ document.addEventListener("click", async e => {
   if (btn) { const old = btn.dataset.l || btn.textContent; btn.dataset.l = old; btn.textContent = ok ? "اتنسخ ✓" : "مش اتنسخ"; setTimeout(() => { btn.textContent = old; }, 1500); }
 });
 
+// ===== أوقات عمليات الخصم (لكل رقم أوقاته) =====
+const DEF_KEY = "shokr_def_times";
+const TIME_RE = /^\d{2}:\d{2}$/;
+function defaultTimes() {
+  try { const v = JSON.parse(localStorage.getItem(DEF_KEY) || "null"); if (Array.isArray(v) && v.length === 2 && v.every(x => TIME_RE.test(x))) return v; } catch {}
+  return ["10:30", "21:30"];
+}
+const opTimesOf = r => (Array.isArray(r.opTimes) && r.opTimes.length === 2 && r.opTimes.every(x => TIME_RE.test(x))) ? r.opTimes : defaultTimes();
+function atTime(t, addDays = 0) {
+  const [h, m] = t.split(":").map(Number);
+  const d = new Date(); d.setDate(d.getDate() + addDays); d.setHours(h, m, 0, 0); return d;
+}
+const hm12 = t => { let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "م" : "ص"; h = h % 12 || 12; return `${h}:${pad(m)} ${ap}`; };
+const PREF_KEY = "shokr_rem_prefs";
+function getPrefs() {
+  let p = {}; try { p = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch {}
+  return { m30: p.m30 !== false, m5: p.m5 !== false, exact: p.exact !== false, late15: p.late15 === true };
+}
+const PREF_ROWS = [["m30", "قبلها بـ 30 دقيقة", -1800000], ["m5", "قبلها بـ 5 دقايق", -300000], ["exact", "في الميعاد بالظبط (بصوت)", 0], ["late15", "لو عدى الميعاد بربع ساعة", 900000]];
+function remPrefsHtml(at) {
+  const p = getPrefs();
+  return PREF_ROWS.map(([k, label, off]) => `<div class="more-row"><div><b>${label}</b>${at ? `<div class="t-meta">${hm(stampSec(new Date(+at + off)))}</div>` : ""}</div><button class="sw ${p[k] ? "on" : ""}" type="button" data-pref="${k}">${p[k] ? "شغال" : "متوقف"}</button></div>`).join("");
+}
+// أول عملية لسه ما اتعملتش: النهاردة (أو بكرة لو الحصة خلصت).
+function nextOp(r) {
+  const t = opTimesOf(r);
+  const n = opsInProgress(r) ? opsToday(r) : 0;
+  return n < OPS_PER_DAY ? { i: n, at: atTime(t[n]), today: true } : { i: 0, at: atTime(t[0], 1), today: false };
+}
+function relText(ms) {
+  const late = ms <= 0, a = Math.abs(ms), m = Math.floor(a / 60000), h = Math.floor(m / 60);
+  const body = h ? `${h} س${m % 60 ? " " + (m % 60) + " د" : ""}` : m ? `${m} د` : `${Math.floor(a / 1000)} ث`;
+  return late ? `متأخر ${body}` : `بعد ${body}`;
+}
+
+function opReminders() {
+  const p = getPrefs(), now = Date.now(), out = [];
+  const offs = [[1800000, p.m30, "بعد 30 دقيقة"], [300000, p.m5, "بعد 5 دقايق"], [0, p.exact, "دلوقتي"], [-900000, p.late15, "فات ربع ساعة"]];
+  for (const r of records) {
+    if (r.kind !== "discount" || r.manualStatus || !isDiscountActive(r)) continue;
+    const t = opTimesOf(r), n = opsInProgress(r) ? opsToday(r) : 0;
+    const slots = [];
+    for (let i = n; i < OPS_PER_DAY; i++) slots.push([i, atTime(t[i])]);
+    if (opsInProgress(r)) for (let i = 0; i < OPS_PER_DAY; i++) slots.push([i, atTime(t[i], 1)]);
+    for (const [i, at] of slots) for (const [off, on, txt] of offs) {
+      const w = new Date(+at - off);
+      if (!on || +w <= now) continue;
+      out.push({ id: hashKey(r.id + "op" + dayKey(at) + i + off), title: `${r.phone} · عملية ${i + 1} من ${OPS_PER_DAY}`, body: `${r.name ? r.name + " - " : ""}الخصم ${txt}`, at: w });
+    }
+  }
+  return out;
+}
+
 // ===== شاشة اليوم =====
-const TODAY = () => dayKey(new Date());
 const fmtSec = d => new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }).format(d);
 const hm = st => {
   const m = String(st).match(/T(\d{2}):(\d{2})/);
-  if (!m) return "";
-  let h = Number(m[1]); const ap = h >= 12 ? "م" : "ص"; h = h % 12 || 12;
-  return `${h}:${m[2]} ${ap}`;
+  return m ? hm12(`${m[1]}:${m[2]}`) : "";
 };
 function clockText(ms) {
   ms = Math.max(0, ms);
@@ -309,6 +351,19 @@ function clockText(ms) {
   return `${d ? d + "d " : ""}${pad(h)}:${pad(m)}:${pad(x)}`;
 }
 function tapsOnDay(r, key) { return (r.doneLog || []).filter(x => String(x).slice(0, 10) === key).sort(); }
+const TODAY = () => dayKey(new Date());
+function daysWord(ms) {
+  const d = Math.floor(ms / 86400000);
+  if (d >= 1) return d === 1 ? "يوم" : d === 2 ? "يومين" : `${d} أيام`;
+  const h = Math.floor(ms / 3600000);
+  return h >= 1 ? `${h} ساعة` : "دقائق";
+}
+// سجل الخصم له دور النهاردة: دورة شغالة، أو موعد دورة جديدة النهاردة أو متأخر (مش قديم).
+function isDiscountActive(r) {
+  const d = dueDate(r);
+  if (!d) return false;
+  return opsInProgress(r) || (isOverdue(d) && !isStale(d)) || d.toDateString() === new Date().toDateString();
+}
 
 function todayProfit() {
   const key = TODAY();
@@ -320,32 +375,44 @@ function todayProfit() {
   return { ops: d + m, value: d * rateOf("discount") + m * rateOf("mini") };
 }
 
-function todayCard(r) {
+function copyBtn(phone) { return `<button class="t-copy" type="button" data-copy="${esc(phone)}" aria-label="نسخ الرقم">⧉</button>`; }
+
+function miniCard(r) {
   const phone = String(r.phone || "").replace(/\s/g, "");
-  const copy = `<button class="t-copy" type="button" data-copy="${esc(phone)}" aria-label="نسخ الرقم">⧉</button>`;
-  const who = r.name ? esc(r.name) + " · " : "";
-  if (r.kind === "mini") {
-    const d = dueDate(r), over = +d <= Date.now();
-    const noSec = String(r.lastDate || r.cycleStart || "").length < 19;
-    return `<div class="t-card"><div class="t-row"><div class="t-info"><div class="t-num">${esc(phone)}</div>
-      <div class="t-meta">${who}ميني · الموعد ${fmtSec(d)}</div></div>${copy}</div>
-      <div class="t-exact ${over ? "late" : ""}"><small>${over ? "متأخر منذ الموعد" : "باقي على الميني"}</small><div class="t-clock" data-tick="${over ? "up" : "down"}" data-ts="${+d}"></div></div>
-      ${noSec ? '<div class="t-meta">الثواني مش متسجلة للوقت ده (:00). عدّلها من تاب الأرقام لو محتاجها بالظبط.</div>' : ""}
-      <button class="t-big mini" type="button" data-action="done" data-id="${esc(r.id)}">تمت الميني · ${rateOf("mini")} ج</button></div>`;
-  }
+  const d = dueDate(r), now = Date.now(), over = +d <= now;
+  const chip = over ? `<span class="t-chip red">متأخر ${daysWord(now - +d)}</span>` : `<span class="t-chip blue">بعد ${daysWord(+d - now)}</span>`;
+  const noSec = String(r.lastDate || r.cycleStart || "").length < 19;
+  return `<div class="t-card"><div class="t-row"><div class="t-info"><div class="t-num">${esc(phone)}</div>
+    <div class="t-meta">${r.name ? esc(r.name) + " · " : ""}ميني · الموعد ${over ? "كان " : ""}${fmtSec(d)}</div></div>${chip}${copyBtn(phone)}</div>
+    <div class="t-exact"><span>${over ? "منذ الموعد" : "باقي"}</span><span class="t-clock" data-tick="${over ? "up" : "down"}" data-ts="${+d}"></span></div>
+    ${noSec ? '<div class="t-meta">الثواني مش متسجلة للوقت ده (:00). عدّلها من تاب الأرقام لو محتاجها بالظبط.</div>' : ""}
+    <button class="t-big mini" type="button" data-action="done" data-id="${esc(r.id)}">تمت · ${rateOf("mini")} ج</button></div>`;
+}
+
+function discountCard(r) {
+  const phone = String(r.phone || "").replace(/\s/g, "");
   const inProg = opsInProgress(r);
   const n = inProg ? opsToday(r) : 0;
   const total = inProg ? Number(r.opsDone) : 0;
-  const taps = tapsOnDay(r, TODAY());
-  const slots = [0, 1].map(i => i < n
-    ? `<div class="t-slot done"><span>عملية ${i + 1}</span><span class="st">تمت ✓${taps[i] ? " الساعة " + hm(taps[i]) : ""}</span></div>`
-    : `<div class="t-slot ${i === n ? "next" : ""}"><span>عملية ${i + 1}</span><span class="st">لسه</span></div>`).join("");
+  const times = opTimesOf(r), nx = nextOp(r), taps = tapsOnDay(r, TODAY());
+  let dayN = "";
+  if (inProg) {
+    const s = parseDate(r.cycleStart || r.lastDate);
+    if (s) { const k = Math.round((+atTime("00:00") - +new Date(s.getFullYear(), s.getMonth(), s.getDate())) / 86400000) + 1; if (k >= 1 && k <= 3) dayN = ` · اليوم ${["الأول", "الثاني", "الثالث"][k - 1]} من 3`; }
+  }
+  const slots = [0, 1].map(i => {
+    const tm = `<b>${hm12(times[i])}</b>`;
+    if (i < n) return `<div class="t-slot done"><span>عملية ${i + 1}</span>${tm}<span class="st">تمت ✓${taps[i] ? " " + hm(taps[i]) : ""}</span></div>`;
+    if (nx.today && i === nx.i) return `<button class="t-slot next" type="button" data-open="${esc(r.id)}"><span>عملية ${i + 1}</span>${tm}<span class="st" data-tick="rel" data-ts="${+nx.at}"></span></button>`;
+    return `<div class="t-slot"><span>عملية ${i + 1}</span>${tm}<span class="st">لسه</span></div>`;
+  }).join("");
   const full = n >= OPS_PER_DAY;
-  const label = full ? "خلصت حصة النهاردة · كمّل بكرة"
-    : `${inProg ? `تمت العملية ${total + 1} من ${OPS_PER_CYCLE}` : "ابدأ الدورة · عملية 1"} · ${rateOf("discount")} ج`;
+  const label = full ? `خلصت حصة النهاردة · القادمة بكرة ${hm12(times[0])}`
+    : `${inProg ? `تمت العملية ${n + 1} · ${rateOf("discount")} ج` : `ابدأ الدورة · عملية 1 · ${rateOf("discount")} ج`}`;
   const bar = `<div class="t-bar">${Array.from({ length: OPS_PER_CYCLE }, (_, i) => `<i class="${i < total ? "on" : ""}"></i>`).join("")}</div>`;
+  const late = !inProg && isOverdue(dueDate(r));
   return `<div class="t-card"><div class="t-row"><div class="t-info"><div class="t-num">${esc(phone)}</div>
-    <div class="t-meta">${who}الإجمالي ${total} من ${OPS_PER_CYCLE}</div></div>${copy}</div>${bar}${slots}
+    <div class="t-meta">${r.name ? esc(r.name) + " · " : ""}الإجمالي ${total} من ${OPS_PER_CYCLE}${dayN}</div></div>${late ? '<span class="t-chip red">متأخر</span>' : ""}${copyBtn(phone)}</div>${bar}${slots}
     <button class="t-big" type="button" data-action="done" data-id="${esc(r.id)}" ${full ? "disabled" : ""}>${label}</button></div>`;
 }
 
@@ -355,47 +422,163 @@ function renderToday() {
   if (!box) return;
   const now = Date.now();
   const live = records.filter(r => !r.manualStatus && dueDate(r));
-  const minis = live.filter(r => r.kind === "mini" && !isStale(dueDate(r)) && +dueDate(r) - now <= THREE_DAYS)
-    .sort((a, b) => +dueDate(a) - +dueDate(b));
-  const discounts = records.filter(r => r.kind === "discount" && !r.manualStatus && dueDate(r) && (opsInProgress(r) ||
-      (isOverdue(dueDate(r)) && !isStale(dueDate(r))) || dueDate(r).toDateString() === new Date().toDateString()))
-    .sort((a, b) => (opsInProgress(b) ? 1 : 0) - (opsInProgress(a) ? 1 : 0));
+  const minis = live.filter(r => r.kind === "mini" && !isStale(dueDate(r)) && +dueDate(r) - now <= THREE_DAYS).sort((a, b) => +dueDate(a) - +dueDate(b));
+  const lateMinis = minis.filter(r => +dueDate(r) <= now), soonMinis = minis.filter(r => +dueDate(r) > now);
+  const discounts = records.filter(r => r.kind === "discount" && !r.manualStatus && isDiscountActive(r));
+  const lateDisc = discounts.filter(r => !opsInProgress(r) && isOverdue(dueDate(r)));
+  const todayDisc = discounts.filter(r => !lateDisc.includes(r));
+  const late = [...lateMinis.map(miniCard), ...lateDisc.map(discountCard)];
   const tp = todayProfit(), mp = monthStats();
   const month = mp.discount * rateOf("discount") + mp.mini * rateOf("mini");
+  const hr = new Date().getHours();
+  const dateTxt = new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const html = `
+    <div class="t-head"><div><h1>${hr < 12 ? "صباح الخير" : "مساء الخير"} يا أحمد</h1><div class="t-sub">${dateTxt}</div></div><div class="t-av">أ</div></div>
     <div class="t-hero"><div><small>ربح النهاردة · ${tp.ops} عملية</small><strong>${tp.value.toLocaleString("en-US")} ج</strong></div>
       <div style="text-align:left"><small>الشهر</small><strong style="font-size:20px">${month.toLocaleString("en-US")} ج</strong></div></div>
-    <div class="t-sec"><span>الميني (بالثانية)</span><span class="t-pill ${minis.some(r => +dueDate(r) <= now) ? "red" : ""}">${minis.length}</span></div>
-    ${minis.map(todayCard).join("") || '<div class="t-empty">مفيش ميني مستحق أو قريب.</div>'}
-    <div class="t-sec"><span>الخصم</span><span class="t-pill">${discounts.length} رقم</span></div>
-    ${discounts.map(todayCard).join("") || '<div class="t-empty">مفيش خصم مستحق النهاردة.</div>'}`;
+    ${late.length ? `<div class="t-sec"><span>متأخر</span><span class="t-pill red">${late.length}</span></div>${late.join("")}` : ""}
+    ${soonMinis.length ? `<div class="t-sec"><span>ميني قريب</span><span class="t-pill">${soonMinis.length}</span></div>${soonMinis.map(miniCard).join("")}` : ""}
+    <div class="t-sec"><span>خصم النهاردة</span><span class="t-pill">${todayDisc.length} رقم</span></div>
+    ${todayDisc.map(discountCard).join("") || '<div class="t-empty">مفيش خصم مستحق النهاردة.</div>'}
+    ${!late.length && !soonMinis.length && !todayDisc.length ? '<div class="t-empty">كله خلصان. استمتع بيومك.</div>' : ""}`;
   if (html !== todaySig) { todaySig = html; box.innerHTML = html; }
   tickToday();
 }
 function tickToday() {
   const now = Date.now();
   document.querySelectorAll("#viewToday [data-tick]").forEach(el => {
-    const ts = Number(el.dataset.ts);
-    const t = clockText(el.dataset.tick === "up" ? now - ts : ts - now);
+    const ts = Number(el.dataset.ts), k = el.dataset.tick;
+    const t = k === "rel" ? relText(ts - now) : clockText(k === "up" ? now - ts : ts - now);
     if (el.textContent !== t) el.textContent = t;
-    // لو الميني وصل موعده بنعيد الرسم عشان يتحول لعدّاد "متأخر".
-    if (el.dataset.tick === "down" && ts <= now) todaySig = "";
+    if (k === "rel") el.parentElement.classList.toggle("lateop", ts <= now);
+    if (k === "down" && ts <= now) todaySig = "";
   });
+  tickTimerView();
 }
 
+// ===== شاشة موقّت العملية =====
+let timerId = null;
+function openTimer(id) { timerId = id; renderTimer(); $("timerView").classList.remove("hidden"); document.body.classList.add("noscroll"); }
+function closeTimer() { timerId = null; $("timerView").classList.add("hidden"); document.body.classList.remove("noscroll"); }
+function renderTimer() {
+  const r = records.find(x => x.id === timerId);
+  if (!r) { closeTimer(); return; }
+  const nx = nextOp(r), times = opTimesOf(r), n = opsInProgress(r) ? opsToday(r) : 0, taps = tapsOnDay(r, TODAY());
+  const done = [0, 1].filter(i => i < n).map(i => `<div class="more-row"><b>العملية ${i + 1}</b><span class="t-meta">${hm12(times[i])} · تمت ✓ ${taps[i] ? hm(taps[i]) : ""}</span></div>`).join("");
+  $("timerView").innerHTML = `
+    <div class="t-head"><div><h1>موقّت العملية</h1><div class="t-sub"><bdi>${esc(r.phone)}</bdi> · عملية ${nx.i + 1} من ${OPS_PER_DAY}</div></div><button class="t-close" type="button" data-close-timer aria-label="إغلاق">✕</button></div>
+    <div class="ring" id="ring"><div class="ring-in"><div class="t-sub">${nx.today ? "باقي على العملية" : "العملية القادمة بكرة"}</div><div class="ring-clock" id="ringClock" data-ts="${+nx.at}"></div><div class="t-sub">الموعد ${hm12(times[nx.i])}</div></div></div>
+    <div class="t-card"><b>التذكيرات</b>${remPrefsHtml(nx.at)}</div>
+    ${done ? `<div class="t-card">${done}</div>` : ""}
+    ${n >= OPS_PER_DAY ? "" : `<button class="t-big" type="button" data-action="done" data-id="${esc(r.id)}">${opsInProgress(r) ? `تمت العملية ${n + 1} · ${rateOf("discount")} ج` : `ابدأ الدورة · عملية 1 · ${rateOf("discount")} ج`}</button>`}
+    <button class="t-link" type="button" id="editTimesBtn">غيّر وقت العملية</button>
+    <div id="editTimes" class="t-card hidden"><div class="two"><div><label>عملية 1</label><input id="eT1" type="time" value="${times[0]}"></div><div><label>عملية 2</label><input id="eT2" type="time" value="${times[1]}"></div></div>
+      <button class="t-big" type="button" data-save-times="${esc(r.id)}">حفظ الأوقات لهذا الرقم</button></div>`;
+  tickTimerView();
+}
+function tickTimerView() {
+  if (!timerId) return;
+  const el = $("ringClock"); if (!el) return;
+  const ts = Number(el.dataset.ts), now = Date.now(), left = ts - now;
+  const t = (left <= 0 ? "متأخر " : "") + clockText(Math.abs(left));
+  if (el.textContent !== t) el.textContent = t;
+  el.classList.toggle("lateop", left <= 0);
+  // الدايرة: من 6 صباحًا (أو من العملية الأولى) لحد موعد العملية.
+  const start = Math.min(+atTime("06:00"), now), pct = left <= 0 ? 100 : Math.max(2, Math.min(100, (now - start) / (ts - start) * 100));
+  $("ring").style.background = `conic-gradient(var(--brand) 0 ${pct}%, var(--line) ${pct}% 100%)`;
+}
+
+// ===== تاب الأرباح =====
+let profOff = 0;
+function monthKeyOff(off) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + off); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
+function renderProfit() {
+  const box = $("viewProfit"); if (!box) return;
+  const mk = monthKeyOff(profOff), cur = mk === monthKeyOff(0);
+  const m = monthStatsFor(mk);
+  const rd = rateOf("discount"), rm = rateOf("mini");
+  const total = m.discount * rd + m.mini * rm;
+  const days = [], names = new Intl.DateTimeFormat("ar-EG", { weekday: "short" });
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const key = dayKey(d); let v = 0;
+    for (const r of records) v += tapsOnDay(r, key).length * (r.kind === "mini" ? rm : rd);
+    days.push({ v, label: names.format(d) });
+  }
+  const max = Math.max(1, ...days.map(x => x.v));
+  const recent = [];
+  for (const r of records) for (const s of (r.doneLog || [])) recent.push({ s: String(s), phone: r.phone, mini: r.kind === "mini" });
+  recent.sort((a, b) => b.s.localeCompare(a.s));
+  const mname = new Intl.DateTimeFormat("ar-EG", { month: "long", year: "numeric" }).format(new Date(Number(mk.slice(0, 4)), Number(mk.slice(5)) - 1, 1));
+  box.innerHTML = `
+    <div class="t-head"><h1>الأرباح</h1><div class="pm"><button class="t-copy" data-pm="-1" type="button">›</button><span>${mname}</span><button class="t-copy" data-pm="1" type="button" ${cur ? "disabled" : ""}>‹</button></div></div>
+    <div class="t-hero"><div><small>ربح الشهر</small><strong>${total.toLocaleString("en-US")} ج</strong></div><div style="text-align:left"><small>${m.discount + m.mini} عملية</small><strong style="font-size:16px">${m.phones.size} رقم</strong></div></div>
+    <div class="two"><div class="t-card"><div class="t-meta">خصم</div><div class="big2">${(m.discount * rd).toLocaleString("en-US")} ج</div><div class="t-meta">${m.discount} عملية × ${rd}</div></div>
+    <div class="t-card"><div class="t-meta">ميني</div><div class="big2">${(m.mini * rm).toLocaleString("en-US")} ج</div><div class="t-meta">${m.mini} عملية × ${rm}</div></div></div>
+    <div class="t-card"><b>آخر 7 أيام</b><div class="chart">${days.map(x => `<div title="${x.v}" style="height:${Math.round(x.v / max * 100)}px"></div>`).join("")}</div><div class="lbl">${days.map(x => `<span>${x.label}</span>`).join("")}</div></div>
+    <div class="t-card"><b>آخر العمليات</b>${recent.slice(0, 8).map(x => `<div class="more-row"><div><b dir="ltr">${esc(x.phone)}</b><div class="t-meta">${x.s.slice(5, 10).replace("-", "/")} ${hm(x.s)}</div></div><b class="green-text">${x.mini ? rm : rd} ج</b></div>`).join("") || '<div class="t-empty">لسه مفيش عمليات مسجلة.</div>'}</div>`;
+}
+function renderMore() {
+  $("moreUser").textContent = currentUser?.email || "";
+  $("remPrefsMore").innerHTML = remPrefsHtml();
+  const d = defaultTimes();
+  $("defT1").value = d[0]; $("defT2").value = d[1];
+  updateNotifyUi();
+}
+
+const VIEWS = { today: "viewToday", numbers: "viewNumbers", profit: "viewProfit", more: "viewMore" };
 let currentTab = "today";
 function showTab(name) {
   currentTab = name;
-  $("viewToday").classList.toggle("hidden", name !== "today");
-  $("viewNumbers").classList.toggle("hidden", name !== "numbers");
+  for (const [k, id] of Object.entries(VIEWS)) $(id).classList.toggle("hidden", k !== name);
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
-  if (name === "numbers") render(); else renderToday();
+  $("fab").classList.toggle("hidden", name === "profit" || name === "more");
+  if (name === "numbers") render(); else if (name === "today") renderToday(); else if (name === "profit") renderProfit(); else renderMore();
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
+// ورقة الإضافة والتعديل.
+function openSheet() { $("addPanel").classList.add("open"); $("sheetBack").classList.remove("hidden"); }
+function closeSheet() { $("addPanel").classList.remove("open"); $("sheetBack").classList.add("hidden"); }
+$("fab").addEventListener("click", () => { resetForm(); openSheet(); });
+$("closeSheet").addEventListener("click", closeSheet);
+$("sheetBack").addEventListener("click", closeSheet);
+$("kind").addEventListener("change", () => $("opTimesBox").classList.toggle("hidden", $("kind").value !== "discount"));
+
+// أزرار الشاشات الجديدة.
+$("appView").addEventListener("click", async e => {
+  const t = e.target;
+  const open = t.closest("[data-open]"); if (open) { openTimer(open.dataset.open); return; }
+  if (t.closest("[data-close-timer]")) { closeTimer(); return; }
+  if (t.closest("#editTimesBtn")) { $("editTimes").classList.toggle("hidden"); return; }
+  const pref = t.closest("[data-pref]");
+  if (pref) {
+    const p = getPrefs(); p[pref.dataset.pref] = !p[pref.dataset.pref];
+    localStorage.setItem(PREF_KEY, JSON.stringify(p));
+    if (timerId) renderTimer();
+    if (currentTab === "more") renderMore();
+    refreshReminders(); return;
+  }
+  const pm = t.closest("[data-pm]");
+  if (pm && !pm.disabled) { profOff = Math.min(0, profOff + Number(pm.dataset.pm)); renderProfit(); return; }
+  const st = t.closest("[data-save-times]");
+  if (st) {
+    const a = $("eT1").value, b = $("eT2").value, r = records.find(x => x.id === st.dataset.saveTimes);
+    if (!r || !TIME_RE.test(a) || !TIME_RE.test(b)) return;
+    st.disabled = true;
+    try {
+      await updateDoc(doc(db, "users", currentUser.uid, "numbers", r.id), { opTimes: [a, b], updatedAt: serverTimestamp() });
+      r.opTimes = [a, b]; todaySig = ""; renderToday(); renderTimer(); refreshReminders();
+    } catch (err) { alert(friendly(err)); } finally { st.disabled = false; }
+  }
+});
+$("defT1").addEventListener("change", () => localStorage.setItem(DEF_KEY, JSON.stringify([$("defT1").value || "10:30", $("defT2").value || "21:30"])));
+$("defT2").addEventListener("change", () => localStorage.setItem(DEF_KEY, JSON.stringify([$("defT1").value || "10:30", $("defT2").value || "21:30"])));
+$("exportBtn2").addEventListener("click", () => $("exportBtn").click());
+
 function render() {
   renderToday();
+  if (currentTab === "profit") renderProfit();
   const now = Date.now();
   const eligible = records.filter(r => !r.manualStatus && dueDate(r));
   const groups = new Map();
@@ -534,6 +717,8 @@ function resetForm() {
   $("numberForm").reset();
   $("editId").value = "";
   $("lastDate").value = stampSec();
+  const dt = defaultTimes(); $("opT1").value = dt[0]; $("opT2").value = dt[1];
+  $("opTimesBox").classList.remove("hidden");
   $("formTitle").textContent = "إضافة سجل جديد";
   $("cancelEdit").classList.add("hidden");
   message("formMsg", "");
@@ -572,6 +757,7 @@ $("numberForm").addEventListener("submit", async e => {
     anchorDay,
     updatedAt: serverTimestamp()
   };
+  if (kind === "discount") data.opTimes = [TIME_RE.test($("opT1").value) ? $("opT1").value : defaultTimes()[0], TIME_RE.test($("opT2").value) ? $("opT2").value : defaultTimes()[1]];
 
   loading = true;
   if (submitBtn) submitBtn.disabled = true;
@@ -599,8 +785,8 @@ $("numberForm").addEventListener("submit", async e => {
       );
     }
 
-    message("formMsg", "تم الحفظ بنجاح.");
     resetForm();
+    closeSheet();
     await load();
   } catch (e) {
     message("formMsg", friendly(e));
@@ -610,7 +796,7 @@ $("numberForm").addEventListener("submit", async e => {
   }
 });
 
-$("cancelEdit").addEventListener("click", resetForm);
+$("cancelEdit").addEventListener("click", () => { resetForm(); closeSheet(); });
 
 // أزرار التعديل وتسجيل العملية والحذف.
 $("appView").addEventListener("click", async e => {
@@ -629,8 +815,9 @@ $("appView").addEventListener("click", async e => {
     $("manualStatus").value = r.manualStatus || "";
     $("formTitle").textContent = "تعديل السجل";
     $("cancelEdit").classList.remove("hidden");
-    showTab("numbers");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const ot = opTimesOf(r); $("opT1").value = ot[0]; $("opT2").value = ot[1];
+    $("opTimesBox").classList.toggle("hidden", r.kind === "mini");
+    openSheet();
     return;
   }
 
@@ -652,6 +839,8 @@ $("appView").addEventListener("click", async e => {
 
       // تحديث الشاشة فورًا من نفس القيم، ثم إعادة تحميل من قاعدة البيانات.
       Object.assign(r, patch, { doneLog: [...(r.doneLog || []), stamp] });
+      closeTimer();
+      todaySig = "";
       render();
       refreshReminders();
       await load();
@@ -933,7 +1122,8 @@ onAuthStateChanged(auth, async user => {
       showTab(currentTab);
       tickTimer = setInterval(() => {
         if (currentTab === "numbers") render();
-        else { tickToday(); if (!todaySig || ++tickN % 30 === 0) renderToday(); }
+        else if (currentTab === "today") { tickToday(); if (!todaySig || ++tickN % 30 === 0) renderToday(); }
+        else tickTimerView();
       }, 1000);
     } catch (e) {
       message("formMsg", friendly(e));
