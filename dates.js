@@ -5,6 +5,11 @@ export function localInputValue(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+// بنفس الشكل لكن بالثواني (الميني لازم يتسجل بالثانية).
+export function stampSec(d = new Date()) {
+  return `${localInputValue(d)}:${pad(d.getSeconds())}`;
+}
+
 export function parseDate(s) {
   if (!s) return null;
   const value = String(s).trim();
@@ -72,7 +77,7 @@ export function dueDate(r, now = new Date()) {
 // الحقول اللي بتتكتب لما المستخدم يضغط "تمت العملية".
 // الخصم: عملية جوه الدورة الشغالة بتزود العداد وما بتغيرش بداية الدورة. غير كده بتبدأ دورة جديدة.
 export function doneUpdate(now = new Date(), r = {}) {
-  const stamp = localInputValue(now);
+  const stamp = stampSec(now);
   if (r.kind === "mini") return { lastDate: stamp, cycleStart: stamp, anchorDay: now.getDate(), manualStatus: "" };
   if (opsInProgress(r)) {
     return { opsDone: Number(r.opsDone) + 1, opsDay: dayKey(now), opsToday: opsToday(r, now) + 1, manualStatus: "" };
