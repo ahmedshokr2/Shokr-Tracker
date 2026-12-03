@@ -230,3 +230,41 @@ button.copy-phone{background:none;border:0;padding:0;font-family:inherit;cursor:
 .sheet-back{position:fixed;inset:0;z-index:44;background:#0007}
 #opTimesBox{grid-column:1/-1}
 @media(max-width:760px){.form-grid #opTimesBox{grid-column:auto}}
+
+/* ===== المظهر البنفسجي (تصميم C) ===== */
+html:not([data-theme=light]),html[data-theme=dark]{color-scheme:dark;--bg:#12101f;--surface:#1b1830;--card:#1b1830;--card2:#221e3b;--line:#2e2a4d;--text:#f3f0ff;--muted:#9a94c4;--brand:#a78bfa;--brand-d:#c4b5fd;--brand-soft:#2a2250;--red:#fb7185;--red-soft:#3b1a2e;--amber:#fbbf24;--amber-soft:#3a2e10;--amber-text:#fcd34d;--amber-line:#6b5316;--blue:#93c5fd;--blue-soft:#1d2a4d;--chip:#2a2650;--chip-text:#c4bff0;--label:#c4bff0;--shadow:0 8px 24px #0007;--focus:#a78bfa40}
+html[data-theme=light]{color-scheme:light;--bg:#f6f3ff;--card:#fff;--card2:#f1edff;--line:#e5defa;--text:#1d1536;--muted:#6f6794;--brand:#7c3aed;--brand-d:#6d28d9;--brand-soft:#ece6ff;--red:#e11d48;--red-soft:#ffe4ea;--amber:#b45309;--amber-soft:#fff1d6;--amber-text:#7a3e00;--amber-line:#f3d08a;--chip:#ece8fb;--chip-text:#4c4478;--label:#3b3360;--shadow:0 6px 22px #4c1d9514;--focus:#7c3aed33}
+body{background:radial-gradient(520px 320px at 12% -4%,#3b1d5c 0%,transparent 62%),var(--bg);background-attachment:fixed}
+html[data-theme=light] body{background:var(--bg)}
+.t-card,.panel,.stat,.record{border-radius:24px}
+.t-card{padding:16px;margin-bottom:12px}
+.t-hero,.hero{background:linear-gradient(135deg,#6d28d9 0%,#db2777 100%);border-radius:28px;padding:18px 20px;box-shadow:var(--shadow);color:#fff}
+.t-hero strong{font-size:38px;line-height:1.35}
+.t-hero small,.hero .eyebrow,.hero p{color:#ffffffcc!important}
+.t-head h1{font-size:21px;font-weight:700}
+.t-av{background:var(--brand-soft);color:var(--brand)}
+.brand-mark{background:linear-gradient(135deg,#7c3aed,#db2777);color:#fff}
+.brand-mark span{color:#fbcfe8}
+.primary,.t-big{background:var(--brand);border-color:var(--brand);color:#150c33}
+html[data-theme=light] .primary,html[data-theme=light] .t-big{color:#fff}
+.primary:hover{background:var(--brand-d);border-color:var(--brand-d)}
+.t-big{border-radius:18px;padding:14px;font-size:15px}
+.t-big.mini{background:#fbbf24;color:#2a1a00}
+.t-slot{border-radius:16px;padding:11px 14px}
+.t-slot.done{background:var(--brand-soft)}.t-slot.done .st{color:var(--brand)}
+.t-bar i{height:7px}.t-bar i.on{background:var(--brand)}
+.t-copy{border-radius:14px;width:42px;height:42px}
+.t-num{font-size:22px}
+.tabbar{background:var(--card);border-top:1px solid var(--line);padding-top:10px;box-shadow:none}
+.tab{font-size:11px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;min-width:72px}
+.tab b{display:grid;place-items:center;width:54px;height:30px;border-radius:99px}
+.tab b svg{width:22px;height:22px}
+.tab.active{color:var(--brand)}.tab.active b{background:var(--brand-soft)}
+.fab{background:var(--brand);color:#150c33;border-radius:20px;width:56px;height:56px;box-shadow:var(--shadow);font-weight:700}
+html[data-theme=light] .fab{color:#fff}
+.filter.active{background:var(--brand-soft);color:var(--brand);border-color:var(--brand)}
+.countdown{background:var(--brand-soft);color:var(--brand)}
+.ring{background:conic-gradient(var(--brand) 0 50%,var(--line) 50% 100%)}
+.sheet-back{background:#000a}
+.t-clock{color:var(--amber);font-size:22px}
+.fab{width:52px;height:52px;left:14px}
